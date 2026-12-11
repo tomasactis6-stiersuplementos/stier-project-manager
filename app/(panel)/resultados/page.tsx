@@ -30,10 +30,10 @@ export default async function Resultados({ searchParams }: { searchParams: Promi
 
   // Tabla: en medición y cerrados del período, con esperado contra real
   const tabla = ejemplo ? TABLA_EJEMPLO : (await listarProyectos())
-    .filter((p) => p.status === "en_medicion" || (p.status === "cerrado" && p.closed_at && new Date(p.closed_at) >= per.from && new Date(p.closed_at) < per.to))
+    .filter((p) => p.status === "en_medicion" || (p.status === "hecho" && p.closed_at && new Date(p.closed_at) >= per.from && new Date(p.closed_at) < per.to))
     .sort((a, b) => (a.status === b.status ? 0 : a.status === "en_medicion" ? -1 : 1));
 
-  const tips = r.serie.map((b) => tip(b.titulo, [["Cerrados", n(b.cerrados), "var(--serie-1)"], ["Entregados", n(b.entregados)]]));
+  const tips = r.serie.map((b) => tip(b.titulo, [["Terminados", n(b.cerrados), "var(--serie-1)"], ["Entregados", n(b.entregados)]]));
   const o = r.outcomes;
   const totalO = o.cumplio + o.parcial + o.no_cumplio + o.sin_medicion;
   const maxImp = Math.max(1, ...r.porImpacto.map((x) => x.total));
@@ -52,50 +52,50 @@ export default async function Resultados({ searchParams }: { searchParams: Promi
       </div>
 
       {ejemplo && <div className="aviso ambar"><b>Datos de ejemplo.</b> No son proyectos reales: sirven para ver cómo quedan los gráficos. Apagá el interruptor para volver a los datos de verdad.</div>}
-      {vacio && <div className="aviso ambar">Todavía no se entregó ni se cerró ningún proyecto en este período. Los gráficos se llenan solos a medida que cierres proyectos. Para ver cómo van a quedar, prendé <Link href={hrefEjemplo}><b>Ver con datos de ejemplo</b></Link>.</div>}
+      {vacio && <div className="aviso ambar">Todavía no se terminó ningún proyecto en este período. Los gráficos se llenan solos a medida que termines proyectos. Para ver cómo van a quedar, prendé <Link href={hrefEjemplo}><b>Ver con datos de ejemplo</b></Link>.</div>}
 
       <Kpis ejemplo={ejemplo} items={[
-        { etq: "Cerrados", val: n(r.cerrados), extra: r.entregados ? `${r.entregados} entregados` : undefined, delta: { v: cambio(r.cerrados, rp.cerrados), vs } },
+        { etq: "Terminados", val: n(r.cerrados), extra: r.entregados ? `${r.entregados} entregados` : undefined, delta: { v: cambio(r.cerrados, rp.cerrados), vs } },
         { etq: "Tiempo hasta entregar", val: <>{dias(r.dias_entrega)}<small>días promedio</small></>, delta: { v: r.dias_entrega !== null && rp.dias_entrega !== null ? cambio(r.dias_entrega, rp.dias_entrega) : null, mejorBaja: true, vs } },
-        { etq: "Cumplió el objetivo", val: pct(r.pct_cumplio), extra: r.medidos ? `${r.cumplieron} de ${r.medidos}` : undefined, delta: { v: cambioPts(r.pct_cumplio, rp.pct_cumplio), tipo: "puntos", vs } },
+        { etq: "Cumplió el objetivo", val: pct(r.pct_cumplio), extra: r.medidos ? `${r.cumplieron} de ${r.medidos} medidos` : "ninguno medido", delta: { v: cambioPts(r.pct_cumplio, rp.pct_cumplio), tipo: "puntos", vs } },
         { etq: "Empujes registrados", val: n(r.empujes), delta: { v: cambio(r.empujes, rp.empujes), vs } },
       ]} />
 
       <div className="col-ancha" style={{ marginTop: 16 }}>
-        <Tarjeta ejemplo={ejemplo} titulo={`Cerrados ${GRAN_POR[per.gran]}`} sub="Proyectos que se cerraron con su resultado medido. Pasá el mouse para ver cada período.">
-          {vacio ? <div className="hueco-graf">Sin proyectos cerrados en el período.</div> : (
+        <Tarjeta ejemplo={ejemplo} titulo={`Terminados ${GRAN_POR[per.gran]}`} sub="Proyectos que se terminaron, con o sin medición. Pasá el mouse para ver cada período.">
+          {vacio ? <div className="hueco-graf">Sin proyectos terminados en el período.</div> : (
             <>
               <Barras datos={r.serie.map((b) => ({ x: b.label, y: b.cerrados }))} alto={250} tips={tips} mostrarValor formato={(v) => String(Math.round(v))} />
-              <Numeros cols={["Período", "Cerrados", "Entregados"]} filas={r.serie.map((b) => [b.titulo, b.cerrados, b.entregados])} />
+              <Numeros cols={["Período", "Terminados", "Entregados"]} filas={r.serie.map((b) => [b.titulo, b.cerrados, b.entregados])} />
             </>
           )}
         </Tarjeta>
         <div className="pila">
-          <Tarjeta ejemplo={ejemplo} titulo="Cómo salieron" sub="Resultado de los proyectos cerrados en el período.">
-            {totalO === 0 ? <div className="hueco-graf">Cuando cierres proyectos, acá vas a ver cuántos cumplieron lo que se esperaba.</div> : (
+          <Tarjeta ejemplo={ejemplo} titulo="Cómo salieron" sub="Cómo salieron los terminados en el período. Los que no se midieron cuentan aparte, sin penalizar.">
+            {totalO === 0 ? <div className="hueco-graf">Cuando termines proyectos, acá vas a ver cuántos cumplieron lo que se esperaba.</div> : (
               <>
                 <BarrasH filas={[
                   { etq: "Cumplió", v: o.cumplio, total: totalO, color: "var(--verde)", extra: pct(o.cumplio / totalO) },
                   { etq: "Parcial", v: o.parcial, total: totalO, color: "var(--ambar)", extra: pct(o.parcial / totalO) },
                   { etq: "No cumplió", v: o.no_cumplio, total: totalO, color: "var(--serie-1)", extra: pct(o.no_cumplio / totalO) },
-                  { etq: "Sin medición", v: o.sin_medicion, total: totalO, color: "var(--eje)" },
+                  { etq: "Sin medir", v: o.sin_medicion, total: totalO, color: "var(--eje)" },
                 ]} />
-                <Numeros cols={["Resultado", "Proyectos"]} filas={[["Cumplió", o.cumplio], ["Parcial", o.parcial], ["No cumplió", o.no_cumplio], ["Sin medición", o.sin_medicion]]} />
+                <Numeros cols={["Resultado", "Proyectos"]} filas={[["Cumplió", o.cumplio], ["Parcial", o.parcial], ["No cumplió", o.no_cumplio], ["Sin medir", o.sin_medicion]]} />
               </>
             )}
           </Tarjeta>
-          <Tarjeta ejemplo={ejemplo} titulo="Por impacto en plata" sub="Todos los proyectos (menos descartados) y cuántos se cerraron.">
+          <Tarjeta ejemplo={ejemplo} titulo="Por impacto en plata" sub="Todos los proyectos (menos archivados) y cuántos se terminaron.">
             {r.porImpacto.every((x) => x.total === 0) ? <div className="hueco-graf">Sin proyectos cargados.</div> : (
               <>
-                <BarrasH filas={r.porImpacto.map((x) => ({ etq: lbl(IMPACTO_LABEL, x.impacto), v: x.total, total: maxImp, extra: `${x.cerrados} cerrados`, color: x.impacto === "alto" ? "var(--serie-1)" : x.impacto === "medio" ? "var(--ambar)" : "var(--eje)" }))} />
-                <Numeros cols={["Impacto", "Proyectos", "Cerrados"]} filas={r.porImpacto.map((x) => [lbl(IMPACTO_LABEL, x.impacto), x.total, x.cerrados])} />
+                <BarrasH filas={r.porImpacto.map((x) => ({ etq: lbl(IMPACTO_LABEL, x.impacto), v: x.total, total: maxImp, extra: `${x.cerrados} terminados`, color: x.impacto === "alto" ? "var(--serie-1)" : x.impacto === "medio" ? "var(--ambar)" : "var(--eje)" }))} />
+                <Numeros cols={["Impacto", "Proyectos", "Terminados"]} filas={r.porImpacto.map((x) => [lbl(IMPACTO_LABEL, x.impacto), x.total, x.cerrados])} />
               </>
             )}
           </Tarjeta>
         </div>
       </div>
 
-      <Tarjeta ejemplo={ejemplo} titulo="Esperado contra real" sub="Proyectos en medición y cerrados en el período." className="tabla-resultados" cuerpo={false}>
+      <Tarjeta ejemplo={ejemplo} titulo="Esperado contra real" sub="Proyectos en medición y terminados en el período." className="tabla-resultados" cuerpo={false}>
         <div style={{ padding: "12px 18px 18px" }}>
           <div className="tabla-marco">
             {tabla.length === 0 ? <Vacio icono="grafico" titulo="Nada para comparar todavía">Cuando entregues un proyecto, acá vas a ver la línea base, el objetivo y lo que se logró.</Vacio> : (

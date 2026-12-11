@@ -1,5 +1,5 @@
 // Textos y colores de estados, fases, tipos. Un solo lugar para que todas las vistas hablen igual.
-export const ESTADOS = ["cola", "activo", "frenado", "en_medicion", "cerrado", "pausado", "descartado"] as const;
+export const ESTADOS = ["cola", "en_curso", "en_medicion", "hecho", "archivado"] as const;
 export type Estado = (typeof ESTADOS)[number];
 export const FASES = ["definiendo", "ejecutando", "probando"] as const;
 export type Fase = (typeof FASES)[number];
@@ -16,12 +16,10 @@ export type EstadoIdea = (typeof ESTADOS_IDEA)[number];
 /** [texto, color del chip] */
 export const ESTADO_LABEL: Record<Estado, [string, string]> = {
   cola: ["En cola", ""],
-  activo: ["Activo", "verde"],
-  frenado: ["Frenado", "rojo"],
+  en_curso: ["En curso", "verde"],
   en_medicion: ["En medición", "azul"],
-  cerrado: ["Cerrado", ""],
-  pausado: ["Pausado", "ambar"],
-  descartado: ["Descartado", ""],
+  hecho: ["Hecho", ""],
+  archivado: ["Archivado", ""],
 };
 export const FASE_LABEL: Record<Fase, string> = { definiendo: "Definiendo", ejecutando: "Ejecutando", probando: "Probando" };
 export const IMPACTO_LABEL: Record<Impacto, string> = { alto: "Alto", medio: "Medio", bajo: "Bajo" };
@@ -30,13 +28,13 @@ export const RESULTADO_LABEL: Record<ResultadoFinal, [string, string]> = {
   cumplio: ["Cumplió", "verde"],
   parcial: ["Parcial", "ambar"],
   no_cumplio: ["No cumplió", "rojo"],
-  sin_medicion: ["Sin medición", ""],
+  sin_medicion: ["Entregado sin medir", ""],
 };
 export const LOG_LABEL: Record<TipoLog, [string, string]> = {
   avance: ["Avance", "verde"],
   empuje: ["Empuje", ""],
   freno: ["Freno", "rojo-p"],
-  decision: ["Decisión", "gris"],
+  decision: ["Movimiento", "gris"],
   nota: ["Nota", "gris"],
 };
 export const IDEA_LABEL: Record<EstadoIdea, [string, string]> = {
@@ -48,25 +46,14 @@ export const IDEA_LABEL: Record<EstadoIdea, [string, string]> = {
   descartada: ["Descartada", ""],
 };
 
-/** Texto del botón para cada transición */
+/** Texto del botón para mover a cada estado */
 export const ACCION_LABEL: Record<Estado, string> = {
-  cola: "Volver a la cola",
-  activo: "Activar",
-  frenado: "Marcar frenado",
-  en_medicion: "Entregar y medir",
-  cerrado: "Cerrar",
-  pausado: "Pausar",
-  descartado: "Descartar",
+  cola: "Mandar a la cola",
+  en_curso: "Pasar a en curso",
+  en_medicion: "Pasar a medición",
+  hecho: "Marcar hecho",
+  archivado: "Archivar",
 };
-
-/** Texto del botón teniendo en cuenta desde dónde se sale */
-export function accionLabel(from: Estado, to: Estado) {
-  if (to === "activo" && from === "frenado") return "Destrabar";
-  if (to === "activo" && from === "en_medicion") return "Volver a activo";
-  if (to === "activo" && from === "pausado") return "Retomar";
-  if (to === "cola" && from === "descartado") return "Recuperar";
-  return ACCION_LABEL[to];
-}
 
 /** Plural para los filtros de ideas */
 export const IDEA_PLURAL: Record<EstadoIdea, string> = { nueva: "Nuevas", evaluada: "Evaluadas", en_cola: "En cola", en_desarrollo: "En desarrollo", pausada: "Pausadas", descartada: "Descartadas" };

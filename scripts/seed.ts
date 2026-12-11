@@ -51,50 +51,50 @@ async function main() {
 
   // ---------- Proyectos ----------
   type P = {
-    title: string; description?: string; owner?: string; status: string; phase?: string; next?: string; due?: number; dod?: string; impact: string;
+    title: string; description?: string; owner?: string; status: string; next?: string; due?: number; dod?: string; impact: string;
     blocker?: string; blockerWith?: string; type?: string; metric?: string; baseline?: string; target?: string; actual?: string; review?: number;
     outcome?: string; note?: string; created: number; started?: number; delivered?: number; closed?: number; updated: number; idea?: number;
     logs?: [string, string, number, string?][];
   };
   const proyectos: P[] = [
     {
-      title: "Recontacto de carritos abandonados por bot", owner: "Valentín", status: "activo", phase: "ejecutando", impact: "alto",
+      title: "Recontacto de carritos abandonados por bot", owner: "Valentín", status: "en_curso", impact: "alto",
       description: "Pasar de la planilla manual a mensajes automáticos por WhatsApp con cupón según qué tan avanzado quedó el carrito.",
       dod: "n8n manda los mensajes solo, en horario, y el panel atribuye las compras recuperadas.",
-      next: "Conectar n8n con la plantilla aprobada en Meta", due: 2, type: "plata", metric: "Facturación recuperada por mes", baseline: "$380.000 (planilla manual)", target: "$1.500.000", review: 40,
+      next: "Conectar n8n con la plantilla aprobada en Meta", due: 2, type: "calidad", metric: "Recontactos por semana (después, recompra)", baseline: "0: hoy no se recontacta", review: 40,
       created: 30, started: 21, updated: 1,
-      logs: [["decision", "Pasó a activo", 21], ["avance", "Quedó el panel con modo prueba y la decisión de a quién escribir", 12], ["empuje", "Le pedí a Valentín que priorice la conexión con n8n esta semana. Dijo que el jueves la tiene.", 6, "Valentín"], ["avance", "Meta aprobó las dos plantillas de marketing", 1]],
+      logs: [["decision", "En cola → En curso", 21], ["avance", "Quedó el panel con modo prueba y la decisión de a quién escribir", 12], ["empuje", "Le pedí a Valentín que priorice la conexión con n8n esta semana. Dijo que el jueves la tiene.", 6, "Valentín"], ["avance", "Meta aprobó las dos plantillas de marketing", 1]],
     },
     {
-      title: "Recompra a 10 días del fin del suplemento", owner: "Tomás", status: "activo", phase: "definiendo", impact: "alto", idea: iRecompra,
+      title: "Recompra a 10 días del fin del suplemento", owner: "Tomás", status: "en_curso", impact: "alto", idea: iRecompra,
       description: "Calcular cuándo se le termina el producto a cada cliente y escribirle 10 días antes con una oferta de recompra.",
       next: "Armar con Fran la tabla de duración por producto", due: -2, type: "plata", metric: "Recompras por mes", target: "+60 recompras",
       created: 22, started: 9, updated: 5,
-      logs: [["decision", "Se creó a partir de una idea y quedó en cola", 22], ["decision", "Pasó a activo", 9], ["nota", "La duración sale de la porción diaria. Faltan los packs.", 5]],
+      logs: [["decision", "Se creó a partir de una idea y quedó en cola", 22], ["decision", "En cola → En curso", 9], ["nota", "La duración sale de la porción diaria. Faltan los packs.", 5]],
     },
     {
-      title: "Logística de rótulos de Correo Argentino", owner: "Luciano", status: "frenado", phase: "ejecutando", impact: "medio",
+      title: "Logística de rótulos de Correo Argentino", owner: "Luciano", status: "en_curso", impact: "medio",
       description: "Generar los rótulos de Correo desde los pedidos de Tiendanube y WhatsApp sin cargarlos a mano.",
       dod: "Los rótulos salen impresos desde el panel de despachos en un clic.",
       blocker: "Correo no habilita la cuenta corporativa: falta la constancia de inscripción actualizada", blockerWith: "Lucho",
       next: "Mandar la constancia a la sucursal de Paraná", due: -5, type: "tiempo", metric: "Minutos por despacho", baseline: "6 minutos", target: "2 minutos", review: 30,
       created: 45, started: 33, updated: 8,
-      logs: [["decision", "Pasó a activo", 33], ["avance", "Quedó la exportación de pedidos en el formato de Correo", 20], ["decision", "Pasó a frenado: Correo no habilita la cuenta corporativa", 14], ["empuje", "Le pedí a Lucho la constancia. Me dijo que la saca esa semana.", 12, "Lucho"], ["empuje", "Volví a pedirle a Lucho la constancia. Todavía no la sacó: está con el cierre de mes.", 8, "Lucho"]],
+      logs: [["decision", "En cola → En curso", 33], ["avance", "Quedó la exportación de pedidos en el formato de Correo", 20], ["freno", "Se trabó con Lucho: Correo no habilita la cuenta corporativa", 14, "Lucho"], ["empuje", "Le pedí a Lucho la constancia. Me dijo que la saca esa semana.", 12, "Lucho"], ["empuje", "Volví a pedirle a Lucho la constancia. Todavía no la sacó: está con el cierre de mes.", 8, "Lucho"]],
     },
     {
-      title: "Mejora de la web stiersuplementos.ar", owner: "Tomás", status: "activo", phase: "ejecutando", impact: "alto",
+      title: "Mejora de la web stiersuplementos.ar", owner: "Tomás", status: "en_curso", impact: "alto",
       description: "Rediseño de fichas, home y carrito en Tiendanube a partir del benchmark de las tiendas top.",
       dod: "Fichas nuevas en los 30 productos más vendidos y home renovada publicada.",
       next: "Pasarle a Valentín el benchmark de fichas", due: -4, type: "plata", metric: "Conversión de la tienda", baseline: "1,3%", target: "1,8%",
       created: 40, started: 26, updated: 2,
-      logs: [["decision", "Pasó a activo", 26], ["avance", "Benchmark terminado: 12 tiendas, 40 patrones", 15], ["avance", "Nueva ficha de creatina publicada", 2]],
+      logs: [["decision", "En cola → En curso", 26], ["avance", "Benchmark terminado: 12 tiendas, 40 patrones", 15], ["avance", "Nueva ficha de creatina publicada", 2]],
     },
     {
-      title: "Sistema de comisiones con pozo común", owner: "Tomás", status: "activo", phase: "probando", impact: "medio",
+      title: "Sistema de comisiones con pozo común", owner: "Tomás", status: "en_curso", impact: "medio",
       description: "Pozo con todas las ventas minoristas y mayoristas, repartido en partes iguales.", dod: "Liquidación de diciembre hecha con el sistema, sin planilla aparte.",
       next: "Revisar con Seba el reparto de noviembre", due: 0, type: "calidad", metric: "Diferencias en la liquidación", baseline: "4 reclamos por mes", target: "0 reclamos",
       created: 20, started: 14, updated: 0,
-      logs: [["decision", "Pasó a activo", 14], ["avance", "Primera simulación con los números de octubre", 6], ["avance", "Juan y Fran validaron sus montos", 0]],
+      logs: [["decision", "En cola → En curso", 14], ["avance", "Primera simulación con los números de octubre", 6], ["avance", "Juan y Fran validaron sus montos", 0]],
     },
     {
       title: "Stier Coins: programa de puntos", owner: "Valentín", status: "cola", impact: "alto", idea: iCoins,
@@ -104,45 +104,45 @@ async function main() {
     },
     {
       title: "Landing de Brownies Landerfit", owner: "Nico", status: "cola", impact: "medio", created: 4, updated: 4,
-      description: "Prelanding en una página de Tiendanube para la campaña con el publicista.", logs: [["decision", "Se creó el proyecto en cola", 4]],
+      description: "Prelanding en una página de Tiendanube para la campaña con el publicista.", logs: [["decision", "Se creó y quedó en cola", 4]],
     },
     {
       title: "Packs Fuego: descripciones nuevas", owner: "Tomás", status: "en_medicion", impact: "medio",
       description: "Descripciones HTML con estética fuego para los packs x2 de proteínas.", type: "plata", metric: "Conversión de las fichas de packs", baseline: "0,9%", target: "1,5%", review: 6,
       created: 50, started: 38, delivered: 10, updated: 10,
-      logs: [["decision", "Pasó a activo", 38], ["avance", "Publicadas las 6 fichas", 11], ["decision", "Se entregó. Se mide la conversión de las fichas de packs", 10]],
+      logs: [["decision", "En cola → En curso", 38], ["avance", "Publicadas las 6 fichas", 11], ["decision", "En curso → En medición: publicadas las 6 fichas", 10]],
     },
     {
-      title: "Landing Modo Noche", owner: "Nico", status: "cerrado", impact: "alto",
+      title: "Landing Modo Noche", owner: "Nico", status: "hecho", impact: "alto",
       description: "Landing del pack para dormir con su campaña en Meta.", type: "plata", metric: "Conversión de la landing", baseline: "1,1%", target: "2%", actual: "2,4%", outcome: "cumplio", review: -14,
       created: 80, started: 66, delivered: 44, closed: 12, updated: 12,
-      logs: [["decision", "Pasó a activo", 66], ["decision", "Se entregó", 44], ["decision", "Se cerró. Superó el objetivo con el ángulo de descanso", 12]],
+      logs: [["decision", "En cola → En curso", 66], ["decision", "En curso → En medición", 44], ["decision", "En medición → Hecho: superó el objetivo con el ángulo de descanso", 12]],
     },
     {
-      title: "Landing del Grupo VIP de WhatsApp", owner: "Valentín", status: "cerrado", impact: "medio",
+      title: "Landing del Grupo VIP de WhatsApp", owner: "Valentín", status: "hecho", impact: "medio",
       type: "plata", metric: "Miembros nuevos por semana", baseline: "40", target: "150", actual: "65", outcome: "no_cumplio", note: "Entraron menos de lo esperado: el anuncio se cortó a la semana por presupuesto.", review: -30,
       created: 95, started: 85, delivered: 60, closed: 25, updated: 25,
-      logs: [["decision", "Pasó a activo", 85], ["decision", "Se entregó", 60], ["decision", "Se cerró", 25]],
+      logs: [["decision", "En cola → En curso", 85], ["decision", "En curso → En medición", 60], ["decision", "En medición → Hecho: el anuncio se cortó por presupuesto", 25]],
     },
     {
-      title: "Rótulos mayoristas por Vía Cargo", owner: "Fran", status: "cerrado", impact: "bajo",
+      title: "Rótulos mayoristas por Vía Cargo", owner: "Fran", status: "hecho", impact: "bajo",
       type: "tiempo", metric: "Despachos mayoristas por día", baseline: "8", target: "15", actual: "12", outcome: "parcial", review: -40,
       created: 110, started: 100, delivered: 70, closed: 45, updated: 45,
-      logs: [["decision", "Pasó a activo", 100], ["decision", "Se cerró", 45]],
+      logs: [["decision", "En cola → En curso", 100], ["decision", "En curso → Hecho", 45]],
     },
     {
-      title: "Desarrollo web para clientes mayoristas", owner: "Valentín", status: "pausado", impact: "medio",
+      title: "Desarrollo web para clientes mayoristas", owner: "Valentín", status: "archivado", impact: "medio",
       description: "Armarle la tienda online a los mayoristas como gancho comercial.", created: 60, started: 40, updated: 16,
-      logs: [["decision", "Pasó a activo", 40], ["decision", "Se pausó. Seba prefiere no usarlo más como gancho por ahora", 16]],
+      logs: [["decision", "En cola → En curso", 40], ["decision", "En curso → Archivado: Seba prefiere no usarlo más como gancho por ahora", 16]],
     },
   ];
 
   for (const p of proyectos) {
     const r = await one<{ id: number }>(
-      `INSERT INTO projects(title, description, owner_id, status, phase, next_step, next_step_due, definition_of_done, money_impact, blocker, blocker_with,
+      `INSERT INTO projects(title, description, owner_id, status, next_step, next_step_due, definition_of_done, money_impact, blocker, blocker_with,
          result_type, metric, baseline, target, actual_result, review_date, result_outcome, outcome_note, created_at, started_at, delivered_at, closed_at, last_update_at, idea_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING id`,
-      [p.title, p.description ?? null, p.owner ? id[p.owner] : null, p.status, p.phase ?? null, p.next ?? null, p.due !== undefined ? fecha(p.due) : null,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
+      [p.title, p.description ?? null, p.owner ? id[p.owner] : null, p.status, p.next ?? null, p.due !== undefined ? fecha(p.due) : null,
         p.dod ?? null, p.impact, p.blocker ?? null, p.blockerWith ? id[p.blockerWith] : null, p.type ?? null, p.metric ?? null, p.baseline ?? null,
         p.target ?? null, p.actual ?? null, p.review !== undefined ? fecha(p.review) : null, p.outcome ?? null, p.note ?? null,
         hace(p.created), p.started !== undefined ? hace(p.started) : null, p.delivered !== undefined ? hace(p.delivered) : null,

@@ -1,35 +1,37 @@
-// Proyectos: lectura, alta, actualización y cambios de estado con sus validaciones.
+// Proyectos: lectura, alta, actualización, etiqueta de trabado y movimientos entre estados (con su log).
 import { query, one } from "./db";
 import { getSettings, type Settings } from "./settings";
 import { exigir, type Rol } from "./permisos";
-import { ACCION_LABEL, ESTADO_LABEL, type Estado, type TipoLog } from "./etiquetas";
-import { estancamiento, pasoVencido, diasEntre, faltantes, ocupaLugar, TRANSICIONES, CUENTA_WIP, CAMPO_LABEL, type Nivel } from "./reglas";
+import { ACCION_LABEL, ESTADO_LABEL, ESTADOS, type Estado, type TipoLog } from "./etiquetas";
+import { estancamiento, pasoVencido, diasEntre, faltantes, ocupaLugar, CUENTA_WIP, CAMPO_LABEL, type Nivel } from "./reglas";
 
 export type Proyecto = {
   id: number; title: string; description: string | null; owner_id: number | null; owner_name: string | null;
-  status: Estado; phase: string | null; next_step: string | null; next_step_due: string | null;
+  status: Estado; next_step: string | null; next_step_due: string | null;
   definition_of_done: string | null; money_impact: string; blocker: string | null; blocker_with: number | null; blocker_with_name: string | null;
   result_type: string | null; metric: string | null; baseline: string | null; target: string | null; actual_result: string | null;
   review_date: string | null; result_outcome: string | null; outcome_note: string | null;
   created_at: Date; started_at: Date | null; delivered_at: Date | null; closed_at: Date | null; last_update_at: Date;
   idea_id: number | null; idea_title: string | null;
   // calculados
-  nivel: Nivel; dias_sin_tocar: number; dias_en_curso: number | null; vencido: boolean;
+  trabado: boolean; nivel: Nivel; dias_sin_tocar: number; dias_en_curso: number | null; vencido: boolean;
 };
 
 export type Log = { id: number; project_id: number; type: TipoLog; body: string; contacted_person_id: number | null; contacted_name: string | null; created_at: Date };
+export type Movimiento = Log & { project_title: string; project_status: Estado };
 
-const SELECT = `SELECT p.id, p.title, p.description, p.owner_id, o.name AS owner_name, p.status, p.phase, p.next_step,
+const SELECT = `SELECT p.id, p.title, p.description, p.owner_id, o.name AS owner_name, p.status, p.next_step,
   p.next_step_due::text AS next_step_due, p.definition_of_done, p.money_impact, p.blocker, p.blocker_with, b.name AS blocker_with_name,
   p.result_type, p.metric, p.baseline, p.target, p.actual_result, p.review_date::text AS review_date, p.result_outcome, p.outcome_note,
   p.created_at, p.started_at, p.delivered_at, p.closed_at, p.last_update_at, p.idea_id, i.title AS idea_title
   FROM projects p LEFT JOIN people o ON o.id = p.owner_id LEFT JOIN people b ON b.id = p.blocker_with LEFT JOIN ideas i ON i.id = p.idea_id`;
 
 function enriquecer(r: any, s: Settings, now = new Date()): Proyecto {
-  const enCurso = CUENTA_WIP.includes(r.status);
+  const enCurso = r.status === "en_curso";
   const e = estancamiento(r.last_update_at, s, now);
   return {
     ...r,
+    trabado: enCurso && Boolean(r.blocker),
     nivel: enCurso ? e.nivel : "normal",
     dias_sin_tocar: e.dias,
     dias_en_curso: r.started_at ? Math.max(0, diasEntre(r.started_at, r.delivered_at ?? now, s.timezone)) : null,
@@ -54,13 +56,21 @@ export async function logsDe(id: number): Promise<Log[]> {
     WHERE l.project_id = $1 ORDER BY l.created_at DESC, l.id DESC`, [id]);
 }
 
-/** Cuántos lugares del límite están ocupados (activos + frenados). Los en medición no cuentan. */
-export async function cargaWip(): Promise<{ usados: number; limite: number; activos: number; frenados: number }> {
+/** Log general: movimientos de estado y trabas (o toda la bitácora) de todos los proyectos */
+export async function listarMovimientos(todo = false, limite = 150): Promise<Movimiento[]> {
+  return query<Movimiento>(`SELECT l.*, c.name AS contacted_name, p.title AS project_title, p.status AS project_status
+    FROM project_logs l JOIN projects p ON p.id = l.project_id LEFT JOIN people c ON c.id = l.contacted_person_id
+    ${todo ? "" : "WHERE l.type IN ('decision', 'freno')"}
+    ORDER BY l.created_at DESC, l.id DESC LIMIT $1`, [limite]);
+}
+
+/** Cuántos proyectos hay en curso contra el límite. En medición no cuenta. */
+export async function cargaWip(): Promise<{ usados: number; limite: number; trabados: number }> {
   const s = await getSettings();
-  const r = await one<{ activos: number; frenados: number }>(
-    `SELECT count(*) FILTER (WHERE status='activo')::int AS activos, count(*) FILTER (WHERE status='frenado')::int AS frenados FROM projects`);
-  const activos = r?.activos ?? 0, frenados = r?.frenados ?? 0;
-  return { usados: activos + frenados, limite: s.wip_limit, activos, frenados };
+  const r = await one<{ usados: number; trabados: number }>(
+    `SELECT count(*) FILTER (WHERE status='en_curso')::int AS usados,
+            count(*) FILTER (WHERE status='en_curso' AND blocker IS NOT NULL)::int AS trabados FROM projects`);
+  return { usados: r?.usados ?? 0, limite: s.wip_limit, trabados: r?.trabados ?? 0 };
 }
 
 async function log(projectId: number, type: TipoLog, body: string, contacted: number | null = null) {
@@ -87,12 +97,13 @@ export async function crearProyecto(rol: Rol, d: DatosAlta): Promise<number> {
      VALUES ($1,$2,$3,coalesce($4,'medio'),$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
     [t(d.title), t(d.description), d.owner_id ?? null, t(d.money_impact), t(d.definition_of_done), t(d.next_step), t(d.next_step_due),
       t(d.result_type), t(d.metric), t(d.baseline), t(d.target), t(d.review_date), d.idea_id ?? null]);
-  await log(r!.id, "decision", d.idea_id ? "Se creó a partir de una idea y quedó en cola" : "Se creó el proyecto en cola");
+  await log(r!.id, "decision", d.idea_id ? "Se creó a partir de una idea y quedó en cola" : "Se creó y quedó en cola");
   return r!.id;
 }
 
-/** Edita los datos generales (no el estado) */
 type Edicion = Partial<Omit<DatosAlta, "title">> & { title?: string | null };
+
+/** Edita los datos generales (no el estado) */
 export async function editarProyecto(rol: Rol, id: number, d: Edicion) {
   exigir(rol, "editar_proyecto");
   if ("title" in d && !t(d.title)) throw new Error("El proyecto necesita un nombre.");
@@ -108,117 +119,101 @@ export async function editarProyecto(rol: Rol, id: number, d: Edicion) {
 }
 
 export type Actualizacion = {
-  next_step?: string | null; next_step_due?: string | null; phase?: string | null;
-  blocker?: string | null; blocker_with?: number | null;
+  next_step?: string | null; next_step_due?: string | null;
+  /** Etiqueta de trabado: true lo traba (pide qué y con quién), false lo destraba, undefined no la toca */
+  trabado?: boolean; blocker?: string | null; blocker_with?: number | null;
   log_type?: TipoLog | null; log_body?: string | null; contacted_person_id?: number | null;
 };
 
-/**
- * El formulario "Actualizar": próximo paso, fecha, fase, freno y una entrada de bitácora en un solo guardado.
- * Si un proyecto activo recibe un freno completo, pasa a frenado; si uno frenado queda sin freno, vuelve a activo.
- */
+export type Resultado =
+  | { ok: true; avisos?: string[] }
+  | { ok: false; motivo: "faltan" | "no_existe"; mensaje: string; faltan?: string[] };
+
+/** "Actualizar": qué pasó, próximo paso, fecha y la etiqueta de trabado, en un solo guardado */
 export async function actualizarProyecto(rol: Rol, id: number, a: Actualizacion): Promise<Resultado> {
   exigir(rol, "editar_proyecto");
   const p = await obtenerProyecto(id);
   if (!p) return { ok: false, motivo: "no_existe", mensaje: "El proyecto no existe." };
-  if (!["activo", "frenado"].includes(p.status) && (t(a.blocker) || a.phase)) {
-    // Fuera de curso solo se registran paso y bitácora
-    a = { ...a, blocker: undefined, blocker_with: undefined, phase: undefined };
-  }
-  const blocker = a.blocker === undefined ? p.blocker : t(a.blocker);
-  const blockerWith = a.blocker_with === undefined ? p.blocker_with : a.blocker_with ?? null;
-  let nuevoEstado: Estado = p.status;
-  if (p.status === "activo" && blocker && blockerWith) nuevoEstado = "frenado";
-  if (p.status === "frenado" && !blocker) nuevoEstado = "activo";
-  if (p.status === "frenado" && blocker && !blockerWith) return { ok: false, motivo: "faltan", faltan: ["blocker_with"], mensaje: "Indicá con quién está trabado." };
-  if (p.status === "activo" && blocker && !blockerWith) return { ok: false, motivo: "faltan", faltan: ["blocker_with"], mensaje: "Para marcarlo frenado indicá con quién está trabado." };
 
-  await query(
-    `UPDATE projects SET next_step = $1, next_step_due = $2, phase = $3, blocker = $4, blocker_with = $5, status = $6, last_update_at = now() WHERE id = $7`,
-    [a.next_step === undefined ? p.next_step : t(a.next_step), a.next_step_due === undefined ? p.next_step_due : t(a.next_step_due),
-      ["activo", "frenado"].includes(nuevoEstado) ? (a.phase === undefined ? p.phase : t(a.phase)) ?? "definiendo" : p.phase,
-      nuevoEstado === "frenado" ? blocker : null, nuevoEstado === "frenado" ? blockerWith : null, nuevoEstado, id]);
-
-  if (nuevoEstado !== p.status) {
-    await log(id, "decision", nuevoEstado === "frenado" ? `Pasó a frenado: ${blocker}` : "Se destrabó y volvió a activo");
+  let blocker = p.blocker, blockerWith = p.blocker_with;
+  if (a.trabado === true) {
+    blocker = t(a.blocker) ?? p.blocker;
+    blockerWith = a.blocker_with ?? p.blocker_with;
+    const faltan = [!blocker && "blocker", !blockerWith && "blocker_with"].filter(Boolean) as string[];
+    if (faltan.length) return { ok: false, motivo: "faltan", faltan, mensaje: `Para marcarlo trabado falta: ${faltan.map((f) => CAMPO_LABEL[f]).join(" y ")}.` };
+  } else if (a.trabado === false) {
+    blocker = null; blockerWith = null;
   }
-  if (t(a.log_body)) await log(id, (a.log_type ?? "nota") as TipoLog, t(a.log_body)!, a.contacted_person_id ?? null);
+
+  await query(`UPDATE projects SET next_step = $1, next_step_due = $2, blocker = $3, blocker_with = $4, last_update_at = now() WHERE id = $5`,
+    [a.next_step === undefined ? p.next_step : t(a.next_step), a.next_step_due === undefined ? p.next_step_due : t(a.next_step_due), blocker, blockerWith, id]);
+
+  if (blocker && (blocker !== p.blocker || blockerWith !== p.blocker_with)) {
+    const quien = await one<{ name: string }>(`SELECT name FROM people WHERE id=$1`, [blockerWith]);
+    await log(id, "freno", `${p.blocker ? "Sigue trabado" : "Se trabó"}${quien ? ` con ${quien.name}` : ""}: ${blocker}`, blockerWith);
+  } else if (p.blocker && !blocker) {
+    await log(id, "freno", "Se destrabó");
+  }
+  if (t(a.log_body)) await log(id, (a.log_type ?? "avance") as TipoLog, t(a.log_body)!, a.contacted_person_id ?? null);
   return { ok: true };
 }
 
-export type Resultado =
-  | { ok: true; avisos?: string[] }
-  | { ok: false; motivo: "faltan" | "limite" | "transicion" | "no_existe"; mensaje: string; faltan?: string[] };
-
-export type DatosTransicion = Partial<Pick<Proyecto, "owner_id" | "blocker" | "blocker_with" | "result_type" | "metric" | "baseline" | "target" | "review_date" | "actual_result" | "result_outcome" | "outcome_note">> & {
+export type DatosMover = {
+  /** Motivo o actualización que se escribe en el pop-up. Obligatorio para archivar. */
   nota?: string | null;
-  /** Proyecto a pausar para hacer lugar (límite de trabajo en curso) */
-  pausar_id?: number | null;
+  owner_id?: number | null;
+  next_step?: string | null; next_step_due?: string | null;
+  /** Al pasar a medición: qué se va a mirar y cuándo (opcional) */
+  metric?: string | null; review_date?: string | null;
+  /** Al marcar hecho: qué se logró y cómo salió (opcional) */
+  actual_result?: string | null; result_outcome?: string | null;
 };
 
-/** Cambia el estado de un proyecto respetando las reglas. Si faltan datos o no hay lugar, no cambia nada y dice por qué. */
-export async function cambiarEstado(rol: Rol, id: number, to: Estado, d: DatosTransicion = {}): Promise<Resultado> {
+const ETQ = (s: Estado) => ESTADO_LABEL[s][0];
+
+/**
+ * Mueve un proyecto de estado. Se mueve libremente; solo se pide titular para pasar a en curso
+ * y motivo para archivar. Cada movimiento queda en el log con lo que se escribió en el pop-up.
+ */
+export async function moverProyecto(rol: Rol, id: number, to: Estado, d: DatosMover = {}): Promise<Resultado> {
   exigir(rol, "editar_proyecto");
+  if (!ESTADOS.includes(to)) return { ok: false, motivo: "no_existe", mensaje: "Estado desconocido." };
   const p = await obtenerProyecto(id);
   if (!p) return { ok: false, motivo: "no_existe", mensaje: "El proyecto no existe." };
   if (p.status === to) return { ok: true };
-  if (!TRANSICIONES[p.status].includes(to)) {
-    return { ok: false, motivo: "transicion", mensaje: `Un proyecto ${ESTADO_LABEL[p.status][0].toLowerCase()} no puede pasar a ${ESTADO_LABEL[to][0].toLowerCase()}.` };
-  }
-  // Se combinan los datos actuales con los que llegan en el formulario
-  const pick = <K extends keyof DatosTransicion>(k: K) => (k in d ? (d[k] as any) : (p as any)[k]);
-  const datos = {
-    owner_id: pick("owner_id"), blocker: t(pick("blocker")), blocker_with: pick("blocker_with"),
-    result_type: t(pick("result_type")), metric: t(pick("metric")), baseline: t(pick("baseline")), target: t(pick("target")),
-    review_date: t(pick("review_date")), actual_result: t(pick("actual_result")), result_outcome: t(pick("result_outcome")), outcome_note: t(pick("outcome_note")),
-  };
-  const faltan = faltantes(to, datos);
+
+  const owner = d.owner_id ?? p.owner_id;
+  const faltan = faltantes(to, { owner_id: owner, nota: d.nota });
   if (faltan.length) {
     return { ok: false, motivo: "faltan", faltan, mensaje: `Para ${ACCION_LABEL[to].toLowerCase()} falta: ${faltan.map((f) => CAMPO_LABEL[f]).join(", ")}.` };
   }
-  let pausado: Proyecto | null = null;
+  const avisos: string[] = [];
   if (ocupaLugar(p.status, to)) {
     const w = await cargaWip();
-    if (w.usados >= w.limite) {
-      if (d.pausar_id) {
-        pausado = await obtenerProyecto(d.pausar_id);
-        if (!pausado || !CUENTA_WIP.includes(pausado.status)) return { ok: false, motivo: "limite", mensaje: "El proyecto elegido para pausar ya no está en curso." };
-      } else {
-        return { ok: false, motivo: "limite", mensaje: `Ya hay ${w.usados} de ${w.limite} proyectos en curso. Pausá uno para meter este.` };
-      }
-    }
-  }
-  if (pausado) {
-    await query(`UPDATE projects SET status='pausado', phase=NULL, blocker=NULL, blocker_with=NULL, last_update_at=now() WHERE id=$1`, [pausado.id]);
-    await log(pausado.id, "decision", `Se pausó para hacer lugar a «${p.title}»`);
+    if (w.usados >= w.limite) avisos.push(`Ahora hay ${w.usados + 1} proyectos en curso y el límite es ${w.limite}. Conviene terminar o pausar alguno.`);
   }
 
-  const enCurso = to === "activo" || to === "frenado";
+  // Al marcar hecho sin decir cómo salió, queda como "entregado sin medir"
+  const outcome = to === "hecho" ? (t(d.result_outcome) ?? p.result_outcome ?? "sin_medicion") : p.result_outcome;
   await query(
-    `UPDATE projects SET status=$1, owner_id=$2, blocker=$3, blocker_with=$4, result_type=$5, metric=$6, baseline=$7, target=$8, review_date=$9,
-       actual_result=$10, result_outcome=$11, outcome_note=$12,
-       phase = CASE WHEN $13 THEN coalesce(phase, 'definiendo') ELSE NULL END,
-       started_at = CASE WHEN $1 = 'activo' THEN coalesce(started_at, now()) ELSE started_at END,
-       delivered_at = CASE WHEN $1 = 'en_medicion' THEN now() WHEN $1 = 'activo' THEN NULL ELSE delivered_at END,
-       closed_at = CASE WHEN $1 = 'cerrado' THEN now() ELSE closed_at END,
+    `UPDATE projects SET status = $1, owner_id = $2,
+       next_step = coalesce($3, next_step), next_step_due = coalesce($4::date, next_step_due),
+       metric = coalesce($5, metric), review_date = coalesce($6::date, review_date),
+       actual_result = coalesce($7, actual_result), result_outcome = $8,
+       blocker = CASE WHEN $1 = 'en_curso' THEN blocker ELSE NULL END,
+       blocker_with = CASE WHEN $1 = 'en_curso' THEN blocker_with ELSE NULL END,
+       started_at = CASE WHEN $1 = 'en_curso' THEN coalesce(started_at, now()) ELSE started_at END,
+       delivered_at = CASE WHEN $1 IN ('en_medicion', 'hecho') THEN coalesce(delivered_at, now()) WHEN $1 IN ('cola', 'en_curso') THEN NULL ELSE delivered_at END,
+       closed_at = CASE WHEN $1 = 'hecho' THEN now() WHEN $1 = 'archivado' THEN closed_at ELSE NULL END,
        last_update_at = now()
-     WHERE id=$14`,
-    [to, datos.owner_id ?? null, to === "frenado" ? datos.blocker : null, to === "frenado" ? datos.blocker_with : null,
-      datos.result_type, datos.metric, datos.baseline, datos.target, datos.review_date,
-      datos.actual_result, datos.result_outcome, datos.outcome_note, enCurso, id]);
+     WHERE id = $9`,
+    [to, owner ?? null, t(d.next_step), t(d.next_step_due), t(d.metric), t(d.review_date), t(d.actual_result), outcome, id]);
 
-  const texto: Record<Estado, string> = {
-    cola: "Volvió a la cola", activo: p.status === "frenado" ? "Se destrabó y volvió a activo" : "Pasó a activo",
-    frenado: `Pasó a frenado: ${datos.blocker}`, en_medicion: `Se entregó. Se mide ${datos.metric} el ${datos.review_date}`,
-    cerrado: "Se cerró", pausado: "Se pausó", descartado: "Se descartó",
-  };
-  await log(id, "decision", texto[to] + (t(d.nota) ? `. ${t(d.nota)}` : ""));
+  const nota = t(d.nota);
+  await log(id, "decision", `${ETQ(p.status)} → ${ETQ(to)}${nota ? `: ${nota}` : ""}`);
 
   // La idea de origen acompaña al proyecto cuando arranca
-  if (to === "activo" && p.idea_id) await query(`UPDATE ideas SET status='en_desarrollo' WHERE id=$1 AND status <> 'en_desarrollo'`, [p.idea_id]);
-
-  const avisos: string[] = [];
-  if (to === "activo" && !datos.baseline) avisos.push("Falta la línea base: sin línea base no vas a poder comparar el resultado.");
+  if (to === "en_curso" && p.idea_id) await query(`UPDATE ideas SET status='en_desarrollo' WHERE id=$1 AND status <> 'en_desarrollo'`, [p.idea_id]);
   return { ok: true, avisos };
 }
 
@@ -228,3 +223,5 @@ export async function agregarLog(rol: Rol, id: number, type: TipoLog, body: stri
   if (!t(body)) throw new Error("La entrada está vacía.");
   await log(id, type, t(body)!, contacted);
 }
+
+export { CUENTA_WIP };

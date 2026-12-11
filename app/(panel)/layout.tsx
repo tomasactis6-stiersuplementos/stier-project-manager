@@ -11,13 +11,13 @@ export const dynamic = "force-dynamic";
 
 export default async function PanelLayout({ children }: { children: ReactNode }) {
   const [s, ps, ideas, rol, quienId] = await Promise.all([getSettings(), listarProyectos(), listarIdeas(), rolActual(), quienActual()]);
-  const enCurso = ps.filter((p) => p.status === "activo" || p.status === "frenado");
+  const enCurso = ps.filter((p) => p.status === "en_curso");
   const criticos = enCurso.filter((p) => p.nivel === "critico").length;
   const lleno = enCurso.length >= s.wip_limit;
   const estado = {
     t: `${enCurso.length} de ${s.wip_limit} en curso`,
     c: criticos ? "rojo" : lleno ? "ambar" : "verde",
-    title: criticos ? `${criticos} proyecto${criticos === 1 ? "" : "s"} sin tocar hace ${s.aging_critical_days} días o más` : lleno ? "Se llegó al límite de proyectos en curso" : "Hay lugar para activar otro proyecto",
+    title: criticos ? `${criticos} proyecto${criticos === 1 ? "" : "s"} sin tocar hace ${s.aging_critical_days} días o más` : lleno ? "Se llegó al límite sugerido de proyectos en curso" : "Hay lugar para arrancar otro proyecto",
   };
   const quien = quienId ? (await one<{ name: string }>("SELECT name FROM people WHERE id=$1", [quienId]))?.name : null;
   return (

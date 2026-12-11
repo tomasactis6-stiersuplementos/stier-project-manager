@@ -29,13 +29,13 @@ function enBucket(bs: Bucket[], d: Date, tz: string) {
 export async function getResultados(from: Date, to: Date, gran: Gran): Promise<Resultados> {
   const s = await getSettings();
   const cerr = await query<{ closed_at: Date; result_outcome: string; money_impact: string }>(
-    `SELECT closed_at, result_outcome, money_impact FROM projects WHERE closed_at >= $1 AND closed_at < $2 AND status = 'cerrado'`, [from, to]);
+    `SELECT closed_at, result_outcome, money_impact FROM projects WHERE closed_at >= $1 AND closed_at < $2 AND status = 'hecho'`, [from, to]);
   const ent = await query<{ delivered_at: Date; started_at: Date | null }>(
     `SELECT delivered_at, started_at FROM projects WHERE delivered_at >= $1 AND delivered_at < $2`, [from, to]);
   const emp = await query<{ n: number }>(`SELECT count(*)::int AS n FROM project_logs WHERE type='empuje' AND created_at >= $1 AND created_at < $2`, [from, to]);
   const imp = await query<{ impacto: string; total: number; cerrados: number }>(
-    `SELECT money_impact AS impacto, count(*)::int AS total, count(*) FILTER (WHERE status='cerrado')::int AS cerrados
-     FROM projects WHERE status <> 'descartado' GROUP BY money_impact`);
+    `SELECT money_impact AS impacto, count(*)::int AS total, count(*) FILTER (WHERE status='hecho')::int AS cerrados
+     FROM projects WHERE status <> 'archivado' GROUP BY money_impact`);
 
   const outcomes = { cumplio: 0, parcial: 0, no_cumplio: 0, sin_medicion: 0 };
   for (const c of cerr) if (c.result_outcome in outcomes) outcomes[c.result_outcome as keyof typeof outcomes]++;

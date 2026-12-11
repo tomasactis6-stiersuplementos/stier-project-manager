@@ -1,4 +1,4 @@
-// Reglas de negocio puras (sin base): estancamiento, vencimientos, transiciones y orden por gravedad.
+// Reglas de negocio puras (sin base): estancamiento, vencimientos, movimientos y orden por gravedad.
 import { localParts } from "./time";
 import type { Settings } from "./settings";
 import type { Estado, Impacto } from "./etiquetas";
@@ -50,55 +50,36 @@ export function ideaAtrasada(idea: { status: string; created_at: Date | string }
   return { atrasada: idea.status === "nueva" && dias > s.idea_triage_days, dias };
 }
 
-/** Estados que ocupan lugar en el límite de trabajo en curso */
-export const CUENTA_WIP: Estado[] = ["activo", "frenado"];
-export const EN_CURSO: Estado[] = ["activo", "frenado"];
+/** Solo "en curso" ocupa lugar en el límite (que es un aviso, no un bloqueo) */
+export const CUENTA_WIP: Estado[] = ["en_curso"];
 
-/** Transiciones permitidas desde cada estado */
-export const TRANSICIONES: Record<Estado, Estado[]> = {
-  cola: ["activo", "pausado", "descartado"],
-  activo: ["frenado", "en_medicion", "pausado", "cola", "descartado"],
-  frenado: ["activo", "en_medicion", "pausado", "descartado"],
-  en_medicion: ["cerrado", "activo"],
-  pausado: ["activo", "cola", "descartado"],
-  descartado: ["cola"],
-  cerrado: [],
-};
-
-export type DatosProyecto = {
-  owner_id?: number | null; blocker?: string | null; blocker_with?: number | null;
-  result_type?: string | null; metric?: string | null; target?: string | null; review_date?: string | Date | null;
-  actual_result?: string | null; result_outcome?: string | null; outcome_note?: string | null; baseline?: string | null;
-};
+export type DatosMovimiento = { owner_id?: number | null; nota?: string | null };
 
 export const CAMPO_LABEL: Record<string, string> = {
-  owner_id: "titular", blocker: "qué lo frena", blocker_with: "con quién está trabado",
-  result_type: "tipo de resultado", metric: "métrica", target: "objetivo", review_date: "fecha de revisión",
-  actual_result: "resultado real", result_outcome: "si cumplió", outcome_note: "nota de por qué no se midió",
+  owner_id: "titular", nota: "motivo", blocker: "qué lo traba", blocker_with: "con quién está trabado",
 };
 
 const vacio = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
 
-/** Campos que faltan para pasar a "to" (vacío = se puede) */
-export function faltantes(to: Estado, p: DatosProyecto): string[] {
-  const req: (keyof DatosProyecto)[] =
-    to === "activo" ? ["owner_id"] :
-    to === "frenado" ? ["blocker", "blocker_with"] :
-    to === "en_medicion" ? ["result_type", "metric", "target", "review_date"] :
-    to === "cerrado" ? (p.result_outcome === "sin_medicion" ? ["result_outcome", "outcome_note"] : ["actual_result", "result_outcome"]) : [];
-  return req.filter((k) => vacio(p[k]));
+/**
+ * Lo único que se exige al mover: un titular para arrancar y un motivo para archivar.
+ * Medir es opcional: un proyecto puede pasar a hecho sin métrica.
+ */
+export function faltantes(to: Estado, d: DatosMovimiento): string[] {
+  const req: (keyof DatosMovimiento)[] = to === "en_curso" ? ["owner_id"] : to === "archivado" ? ["nota"] : [];
+  return req.filter((k) => vacio(d[k]));
 }
 
-/** ¿Pasar a "to" requiere lugar en el límite? (cuenta solo si entra a activo/frenado desde afuera) */
+/** ¿Mover a "to" suma uno al límite en curso? */
 export function ocupaLugar(from: Estado, to: Estado) {
   return CUENTA_WIP.includes(to) && !CUENTA_WIP.includes(from);
 }
 
 const PESO_IMPACTO: Record<Impacto, number> = { alto: 0, medio: 1, bajo: 2 };
 
-/** Orden por gravedad: críticos, vencidos, frenados, después por impacto en plata y días sin tocar */
-export function ordenGravedad<T extends { nivel: Nivel; vencido: boolean; status: string; money_impact: string; dias_sin_tocar: number }>(a: T, b: T) {
-  const g = (x: T) => (x.nivel === "critico" ? 0 : x.vencido ? 1 : x.status === "frenado" ? 2 : x.nivel === "advertencia" ? 3 : 4);
+/** Orden por gravedad: críticos, vencidos, trabados, quietos, y después por impacto en plata y días sin tocar */
+export function ordenGravedad<T extends { nivel: Nivel; vencido: boolean; trabado: boolean; money_impact: string; dias_sin_tocar: number }>(a: T, b: T) {
+  const g = (x: T) => (x.nivel === "critico" ? 0 : x.vencido ? 1 : x.trabado ? 2 : x.nivel === "advertencia" ? 3 : 4);
   return g(a) - g(b) || (PESO_IMPACTO[a.money_impact as Impacto] ?? 1) - (PESO_IMPACTO[b.money_impact as Impacto] ?? 1) || b.dias_sin_tocar - a.dias_sin_tocar;
 }
 

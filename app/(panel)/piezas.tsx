@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Proyecto } from "../../lib/proyectos";
 import type { Persona } from "../../lib/personas";
-import { ESTADO_LABEL, FASE_LABEL, IMPACTO_LABEL, IDEA_LABEL, RESULTADO_LABEL, lbl, type Estado, type EstadoIdea } from "../../lib/etiquetas";
+import { ESTADO_LABEL, IMPACTO_LABEL, IDEA_LABEL, RESULTADO_LABEL, lbl, type Estado, type EstadoIdea } from "../../lib/etiquetas";
 import { Chip, fechaCorta } from "./ui";
 
 export function ChipEstado({ s, chico = true }: { s: Estado; chico?: boolean }) {
@@ -24,21 +24,17 @@ export function ChipResultado({ r }: { r: string | null }) {
 
 /** El estado "real" de un proyecto en curso: crítico, vencido, estancado, frenado o al día */
 export function Salud({ p }: { p: Proyecto }) {
-  if (p.status === "frenado") return <Chip t={p.nivel === "critico" ? `Frenado · ${p.dias_sin_tocar} días` : "Frenado"} c="rojo" />;
+  if (p.trabado) return <Chip t={p.blocker_with_name ? `Trabado · ${p.blocker_with_name}` : "Trabado"} c="rojo" />;
   if (p.nivel === "critico") return <Chip t={`Sin tocar ${p.dias_sin_tocar} días`} c="rojo" />;
   if (p.vencido) return <Chip t="Vencido" c="rojo" />;
   if (p.nivel === "advertencia") return <Chip t={`Quieto ${p.dias_sin_tocar} días`} c="ambar" />;
-  if (p.status === "activo") return <Chip t="Al día" c="verde" />;
+  if (p.status === "en_curso") return <Chip t="Al día" c="verde" />;
   return <ChipEstado s={p.status} />;
 }
 
 export function Impacto({ v }: { v: string | null | undefined }) {
   if (!v) return <span className="tenue">—</span>;
   return <span className={`impacto ${v}`}><i />{lbl(IMPACTO_LABEL, v)}</span>;
-}
-
-export function Fase({ v }: { v: string | null }) {
-  return v ? <span>{lbl(FASE_LABEL, v)}</span> : <span className="tenue">—</span>;
 }
 
 /** Fecha del próximo paso, en rojo si venció */

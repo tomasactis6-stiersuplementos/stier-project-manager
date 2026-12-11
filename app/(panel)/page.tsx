@@ -5,7 +5,7 @@ import { getSettings } from "../../lib/settings";
 import { ordenGravedad, hoyYmd, diasEntre } from "../../lib/reglas";
 import { localParts } from "../../lib/time";
 import { Tarjeta, Kpis, Vacio, cambio, n, fechaCorta } from "./ui";
-import { Salud, Impacto, Fase, FechaPaso, Celda, ChipResultado, ChipEstado } from "./piezas";
+import { Salud, Impacto, FechaPaso, Celda, ChipResultado, ChipEstado } from "./piezas";
 
 export const dynamic = "force-dynamic";
 
@@ -20,13 +20,13 @@ export default async function Resumen() {
   const d30 = new Date(ahora.getTime() - 30 * 86400_000), d60 = new Date(ahora.getTime() - 60 * 86400_000);
   const entre = (v: Date | null, a: Date, b: Date) => Boolean(v && new Date(v) >= a && new Date(v) < b);
 
-  const enCurso = ps.filter((p) => p.status === "activo" || p.status === "frenado").sort(ordenGravedad);
-  const frenados = enCurso.filter((p) => p.status === "frenado");
+  const enCurso = ps.filter((p) => p.status === "en_curso").sort(ordenGravedad);
+  const frenados = enCurso.filter((p) => p.trabado);
   const criticos = enCurso.filter((p) => p.nivel === "critico");
   const vencidos = enCurso.filter((p) => p.vencido);
   const enMedicion = ps.filter((p) => p.status === "en_medicion");
-  const cerrados = ps.filter((p) => entre(p.closed_at, d30, ahora)).length;
-  const cerradosPrev = ps.filter((p) => entre(p.closed_at, d60, d30)).length;
+  const cerrados = ps.filter((p) => p.status === "hecho" && entre(p.closed_at, d30, ahora)).length;
+  const cerradosPrev = ps.filter((p) => p.status === "hecho" && entre(p.closed_at, d60, d30)).length;
   const nuevas = ideas.filter((i) => i.status === "nueva");
   const atrasadas = nuevas.filter((i) => i.atrasada);
 
@@ -37,7 +37,7 @@ export default async function Resumen() {
     ...enMedicion.filter((p) => p.review_date && p.review_date <= limite).map((p) => ({ fecha: p.review_date!, t: `Medir: ${p.metric}`, p, tipo: "medir" as const })),
   ].sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 8);
 
-  const entregados = ps.filter((p) => p.delivered_at && (p.status === "en_medicion" || p.status === "cerrado"))
+  const entregados = ps.filter((p) => p.delivered_at && (p.status === "en_medicion" || p.status === "hecho"))
     .sort((a, b) => new Date(b.delivered_at!).getTime() - new Date(a.delivered_at!).getTime()).slice(0, 4);
   const decididasSemana = ideas.filter((i) => i.triaged_at && diasEntre(i.triaged_at, ahora, tz) <= 7).length;
 
@@ -50,7 +50,7 @@ export default async function Resumen() {
         </div>
       )}
       {enCurso.length >= s.wip_limit && (
-        <div className="aviso ambar"><b>Se llegó al límite: {enCurso.length} de {s.wip_limit} en curso.</b> Para arrancar otro proyecto hay que entregar, pausar o descartar uno.</div>
+        <div className="aviso ambar"><b>Se llegó al límite: {enCurso.length} de {s.wip_limit} en curso.</b> Conviene terminar o archivar uno antes de arrancar otro.</div>
       )}
 
       <div className="linea-info">
@@ -59,8 +59,8 @@ export default async function Resumen() {
       </div>
       <Kpis items={[
         { etq: "En curso", val: <>{enCurso.length}<small>de {s.wip_limit}</small></>, extra: enMedicion.length ? `${enMedicion.length} en medición` : undefined },
-        { etq: "Cerrados", val: n(cerrados), delta: { v: cambio(cerrados, cerradosPrev), vs: "30 días anteriores" } },
-        { etq: "Frenados", val: n(frenados.length), extra: frenados.length ? `${frenados.reduce((a, p) => a + p.dias_sin_tocar, 0)} días trabados en total` : undefined },
+        { etq: "Terminados", val: n(cerrados), delta: { v: cambio(cerrados, cerradosPrev), vs: "30 días anteriores" } },
+        { etq: "Trabados", val: n(frenados.length), extra: frenados.length ? frenados.map((p) => p.blocker_with_name).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ") : undefined },
         { etq: "Ideas sin respuesta", val: n(nuevas.length), extra: atrasadas.length ? `${atrasadas.length} atrasada${atrasadas.length === 1 ? "" : "s"}` : undefined },
       ]} />
 
@@ -73,10 +73,10 @@ export default async function Resumen() {
           <div style={{ padding: "0 18px 18px" }}>
             <div className="tabla-marco">
               {enCurso.length === 0 ? (
-                <Vacio icono="proyecto" titulo="No hay proyectos en curso">Cuando actives un proyecto, acá vas a ver quién lo lleva, cuál es el próximo paso y si se está trabando.</Vacio>
+                <Vacio icono="proyecto" titulo="No hay proyectos en curso">Cuando pases un proyecto a en curso, acá vas a ver quién lo lleva, cuál es el próximo paso y si se está trabando.</Vacio>
               ) : (
                 <table>
-                  <thead><tr><th>Proyecto</th><th>Titular</th><th>Fase</th><th>Próximo paso</th><th>Fecha</th><th className="num">Días</th><th>Estado</th></tr></thead>
+                  <thead><tr><th>Proyecto</th><th>Titular</th><th>Próximo paso</th><th>Fecha</th><th className="num">Días</th><th>Estado</th></tr></thead>
                   <tbody>
                     {enCurso.map((p) => {
                       const h = `/proyectos/${p.id}`;
@@ -84,8 +84,7 @@ export default async function Resumen() {
                         <tr key={p.id} className="clic">
                           <Celda href={h} className="envuelve"><b>{p.title}</b><div className="sec"><Impacto v={p.money_impact} /></div></Celda>
                           <Celda href={h}>{p.owner_name ?? <span className="tenue">—</span>}</Celda>
-                          <Celda href={h}><Fase v={p.phase} /></Celda>
-                          <Celda href={h} className="envuelve paso">{p.status === "frenado" ? <span className="tenue">Trabado: {p.blocker}</span> : p.next_step ?? <span className="tenue">Sin próximo paso</span>}</Celda>
+                          <Celda href={h} className="envuelve paso">{p.trabado ? <span className="tenue">Trabado: {p.blocker}</span> : p.next_step ?? <span className="tenue">Sin próximo paso</span>}</Celda>
                           <Celda href={h}><FechaPaso p={p} /></Celda>
                           <Celda href={h} className="num"><span title="Días en curso">{p.dias_en_curso ?? "—"}</span></Celda>
                           <Celda href={h}><Salud p={p} /></Celda>
@@ -124,7 +123,7 @@ export default async function Resumen() {
             {entregados.length === 0 ? <p className="sec" style={{ padding: "14px 18px", margin: 0 }}>Cuando entregues un proyecto, acá vas a ver qué se esperaba y qué se logró.</p> : entregados.map((p) => (
               <Link key={p.id} href={`/proyectos/${p.id}`} className="fila-lista">
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
-                  <b>{p.title}</b>{p.status === "cerrado" ? <ChipResultado r={p.result_outcome} /> : <ChipEstado s={p.status} />}
+                  <b>{p.title}</b>{p.status === "hecho" ? <ChipResultado r={p.result_outcome} /> : <ChipEstado s={p.status} />}
                 </div>
                 <div className="sec">Esperado {p.target ?? "—"} · Real {p.actual_result ?? (p.review_date ? `se mide el ${fechaCorta(p.review_date)}` : "—")}</div>
               </Link>

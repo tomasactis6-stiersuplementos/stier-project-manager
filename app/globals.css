@@ -388,3 +388,39 @@ select { padding-right: 8px; }
 /* Ajustes de formularios y tablas */
 .tarjeta form .fila-campos { align-items: flex-start; }
 td.paso > a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+
+/* Pop-ups (mover de estado y actualizar) */
+.ventana-fondo { position: fixed; inset: 0; z-index: 60; background: rgb(0 0 0 / .62); display: grid; place-items: center; padding: 20px; animation: aparecer .15s var(--salida); }
+.ventana { width: min(560px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; box-shadow: 0 24px 60px rgb(0 0 0 / .55); }
+.ventana .tarjeta-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.ventana h3 { font-size: 20px; font-weight: 700; }
+.ventana .cerrar { background: none; border: 0; color: var(--texto-3); font-size: 26px; line-height: 1; padding: 0 4px; cursor: pointer; }
+.ventana .cerrar:hover { color: var(--texto); }
+@keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+.aviso.flotante { position: fixed; right: 20px; bottom: 20px; z-index: 61; max-width: 420px; margin: 0; cursor: pointer; }
+.aviso.verde { background: rgba(75, 217, 138, .08); border-color: rgba(75, 217, 138, .35); color: var(--verde); }
+
+/* Actualizar: tipo de entrada como pastillas y la etiqueta de trabado */
+.tipos { display: flex; gap: 6px; }
+.tipos label { flex: 1; text-align: center; padding: 8px 10px; border: 1px solid var(--linea-3); border-radius: var(--radio-chico); color: var(--texto-3); font-size: 14px; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.tipos label:hover { color: var(--texto); }
+.tipos label.activo { background: var(--gris-chip); border-color: var(--eje); color: var(--texto); font-weight: 500; }
+.tipos input { display: none; }
+.actualizar .freno.activo { border-style: solid; border-color: #5a2328; background: var(--rojo-fondo); }
+.check { display: flex; align-items: center; gap: 9px; color: var(--texto-2); font-size: 14.5px; cursor: pointer; }
+.check input { height: auto; width: 16px; accent-color: var(--rojo); }
+.actualizar .freno input:not([type=checkbox]), .actualizar .freno select { width: 100%; }
+
+/* Tablero con 5 columnas: archivado más angosta */
+.tablero { grid-template-columns: repeat(4, minmax(200px, 1fr)) minmax(170px, .75fr); }
+.columna.archivo { opacity: .8; }
+.columna.archivo .tarjeta.mini { background: var(--tarjeta-2); }
+
+/* Bloque opcional plegable en el alta */
+details.opcional > summary { padding: 16px 18px; cursor: pointer; font-weight: 600; font-size: 16px; list-style: none; display: flex; gap: 8px; align-items: baseline; }
+details.opcional > summary::before { content: "+"; color: var(--texto-3); width: 12px; }
+details.opcional[open] > summary::before { content: "−"; }
+details.opcional > summary::-webkit-details-marker { display: none; }
+.ventana { background: var(--tarjeta); }
+.ventana .campo, .actualizar .campo { text-align: left; align-items: stretch; }
+.ventana .fila-campos > .campo:not(.ancho) { flex: 0 0 auto; }

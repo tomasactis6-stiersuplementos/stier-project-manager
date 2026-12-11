@@ -3,9 +3,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { rolActual } from "../../../lib/sesion";
 import { exigir } from "../../../lib/permisos";
-import { crearProyecto, editarProyecto, cambiarEstado, actualizarProyecto, type Resultado } from "../../../lib/proyectos";
-import { leerProyecto, leerTransicion, leerActualizacion, leerId, mensajeError } from "../../../lib/formulario";
-import { ESTADOS, type Estado } from "../../../lib/etiquetas";
+import { crearProyecto, editarProyecto, moverProyecto, actualizarProyecto, type Resultado } from "../../../lib/proyectos";
+import { leerProyecto, leerMovimiento, leerActualizacion, leerId, mensajeError } from "../../../lib/formulario";
 
 const q = (o: Record<string, string | undefined>) => {
   const s = new URLSearchParams(Object.entries(o).filter(([, v]) => v) as [string, string][]).toString();
@@ -32,39 +31,30 @@ export async function editarAction(fd: FormData) {
   redirect(`/proyectos/${id}`);
 }
 
-/** Formulario de una transición (los datos que pide la regla ya vienen en el formulario) */
-export async function cambiarEstadoAction(fd: FormData) {
+/** Pop-up de movimiento (tablero y detalle): devuelve el resultado para mostrarlo en el mismo pop-up */
+export async function moverAction(fd: FormData): Promise<Resultado> {
   const rol = await rolActual();
   exigir(rol, "editar_proyecto");
-  const { id, to, datos } = leerTransicion(fd);
-  let r: Resultado;
-  try { r = await cambiarEstado(rol!, id, to, datos); }
-  catch (e) { r = { ok: false, motivo: "transicion", mensaje: mensajeError(e) }; }
-  revalidatePath("/", "layout");
-  if (!r.ok) redirect(`/proyectos/${id}${q({ accion: to, error: r.mensaje })}`);
-  redirect(`/proyectos/${id}${q({ aviso: r.avisos?.join(" ") })}`);
+  try {
+    const { id, to, datos } = leerMovimiento(fd);
+    const r = await moverProyecto(rol!, id, to, datos);
+    if (r.ok) revalidatePath("/", "layout");
+    return r;
+  } catch (e) {
+    return { ok: false, motivo: "faltan", mensaje: mensajeError(e) };
+  }
 }
 
-/** Tarjeta "Actualizar": un solo guardado */
-export async function actualizarAction(fd: FormData) {
+/** "Actualizar" (desde la lista o el detalle): un solo guardado */
+export async function actualizarAction(fd: FormData): Promise<Resultado> {
   const rol = await rolActual();
   exigir(rol, "editar_proyecto");
-  const { id, datos } = leerActualizacion(fd);
-  let r: Resultado;
-  try { r = await actualizarProyecto(rol!, id, datos); }
-  catch (e) { r = { ok: false, motivo: "transicion", mensaje: mensajeError(e) }; }
-  revalidatePath("/", "layout");
-  redirect(`/proyectos/${id}${q(r.ok ? { guardado: "1" } : { error: r.mensaje })}#actualizar`);
-}
-
-/** Arrastrar y soltar en el tablero. Si la regla pide datos o no hay lugar, el tablero abre el formulario. */
-export async function moverAction(id: number, to: string): Promise<{ ok: boolean; abrir?: string; mensaje?: string }> {
-  const rol = await rolActual();
-  exigir(rol, "editar_proyecto");
-  if (!ESTADOS.includes(to as Estado)) return { ok: false, mensaje: "Estado desconocido." };
-  const r = await cambiarEstado(rol!, id, to as Estado);
-  revalidatePath("/", "layout");
-  if (r.ok) return { ok: true, mensaje: r.avisos?.join(" ") };
-  if (r.motivo === "faltan" || r.motivo === "limite") return { ok: false, abrir: `/proyectos/${id}?accion=${to}` };
-  return { ok: false, mensaje: r.mensaje };
+  try {
+    const { id, datos } = leerActualizacion(fd);
+    const r = await actualizarProyecto(rol!, id, datos);
+    if (r.ok) revalidatePath("/", "layout");
+    return r;
+  } catch (e) {
+    return { ok: false, motivo: "faltan", mensaje: mensajeError(e) };
+  }
 }

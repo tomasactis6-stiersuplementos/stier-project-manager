@@ -1,6 +1,6 @@
 // Lectura de formularios con zod: lo que llega del navegador se valida antes de tocar la base
 import { z } from "zod";
-import { ESTADOS, FASES, IMPACTOS, TIPOS_RESULTADO, RESULTADOS, TIPOS_LOG, ESTADOS_IDEA } from "./etiquetas";
+import { ESTADOS, IMPACTOS, TIPOS_RESULTADO, RESULTADOS, TIPOS_LOG, ESTADOS_IDEA } from "./etiquetas";
 
 const texto = z.string().trim().max(4000).transform((s) => s || null).nullable();
 const id = z.coerce.number().int().positive();
@@ -23,24 +23,27 @@ export function leerProyecto(fd: FormData) {
   return z.object(esquemaProyecto).partial().parse(presentes(fd, esquemaProyecto));
 }
 
-const esquemaTransicion = {
-  owner_id: idOpcional, blocker: texto, blocker_with: idOpcional, result_type: opcional(TIPOS_RESULTADO), metric: texto, baseline: texto,
-  target: texto, review_date: fecha, actual_result: texto, result_outcome: opcional(RESULTADOS), outcome_note: texto, nota: texto, pausar_id: idOpcional,
+const esquemaMover = {
+  nota: texto, owner_id: idOpcional, next_step: texto, next_step_due: fecha, metric: texto, review_date: fecha,
+  actual_result: texto, result_outcome: opcional(RESULTADOS),
 };
-export function leerTransicion(fd: FormData) {
+export function leerMovimiento(fd: FormData) {
   return {
     id: id.parse(fd.get("id")),
     to: z.enum(ESTADOS).parse(fd.get("to")),
-    datos: z.object(esquemaTransicion).partial().parse(presentes(fd, esquemaTransicion)),
+    datos: z.object(esquemaMover).partial().parse(presentes(fd, esquemaMover)),
   };
 }
 
 const esquemaActualizar = {
-  next_step: texto, next_step_due: fecha, phase: opcional(FASES), blocker: texto, blocker_with: idOpcional,
+  next_step: texto, next_step_due: fecha, blocker: texto, blocker_with: idOpcional,
   log_type: opcional(TIPOS_LOG), log_body: texto, contacted_person_id: idOpcional,
 };
 export function leerActualizacion(fd: FormData) {
-  return { id: id.parse(fd.get("id")), datos: z.object(esquemaActualizar).partial().parse(presentes(fd, esquemaActualizar)) };
+  const datos = z.object(esquemaActualizar).partial().parse(presentes(fd, esquemaActualizar));
+  // La casilla "Trabado" solo viene si el formulario la mostró
+  const trabado = fd.has("trabado_mostrado") ? fd.get("trabado") === "on" : undefined;
+  return { id: id.parse(fd.get("id")), datos: { ...datos, trabado } };
 }
 
 export function leerIdea(fd: FormData) {

@@ -9,8 +9,9 @@ Es hermano del panel de [recontacto de carritos](https://github.com/tomasactis6-
 ## Qué incluye
 
 - **Resumen** (lo que mira Seba): avisos de proyectos críticos, pasos vencidos y límite lleno; KPIs de los últimos 30 días; los proyectos en curso ordenados por urgencia; vencimientos de la semana; últimos entregados con esperado contra real; contador de ideas.
-- **Proyectos:** lista y tablero (Cola → Activo → Frenado → En medición → Cerrado), filtros, buscador y el filtro **Para empujar hoy** (pasos vencidos o de hoy y todo lo frenado, ordenado por impacto en plata). En el tablero se arrastran las tarjetas; si la regla pide datos, se abre el formulario en lugar de fallar.
-- **Detalle de proyecto:** historial (bitácora con avances, empujes, frenos y decisiones), resultado (línea base → objetivo → real) y la tarjeta **Actualizar**: próximo paso, fecha, fase, freno y una entrada de bitácora en un solo guardado.
+- **Proyectos:** lista, tablero y movimientos. Estados: Cola → En curso → En medición → Hecho, más Archivado. "Trabado" es una etiqueta de los proyectos en curso, no un estado. En el tablero se arrastran las tarjetas libremente: al soltar aparece un cuadro para anotar el motivo o la actualización, y queda en el log. Filtro **Para empujar hoy** (pasos vencidos o de hoy y todo lo trabado, ordenado por impacto en plata).
+- **Movimientos:** el log de todos los cambios de estado y trabas, con su motivo (o toda la bitácora).
+- **Actualizar** (desde cada fila de la lista o desde el detalle): qué pasó (avance, empuje o nota), próximo paso, fecha y si está trabado, en un solo guardado.
 - **Ideas:** cualquiera propone (título y nada más obligatorio) y comenta. Tomás tria: estado, impacto estimado y nota de decisión. Las descartadas y pausadas muestran el motivo en la lista. Una idea se convierte en proyecto con un clic.
 - **Resultados:** cerrados por período, tiempo promedio hasta entregar, % que cumplió el objetivo, empujes registrados, cómo salieron los proyectos y la tabla de esperado contra real. Con el interruptor **Ver con datos de ejemplo** para ver los gráficos antes de tener datos.
 - **Configuración** (solo admin): límite de proyectos en curso, umbrales de estancamiento, días para responder ideas y personas.
@@ -19,14 +20,13 @@ Es hermano del panel de [recontacto de carritos](https://github.com/tomasactis6-
 
 | Regla | Qué hace |
 |---|---|
-| Límite en curso | No se puede activar si activos + frenados ≥ límite (5). Se ofrece pausar uno para meter el otro. En medición no cuenta. |
+| Límite en curso | Si hay 5 o más en curso, avisa en ámbar. Es un aviso, no un bloqueo. En medición no cuenta. |
+| Mover de estado | Libre entre estados. Pasar a en curso pide titular; archivar pide motivo. Todo movimiento queda en el log. |
+| Trabado | Etiqueta de los proyectos en curso: pide qué lo traba y con quién. Trabar y destrabar quedan en el log. |
+| Medir | Opcional. Al marcar hecho se puede anotar el resultado y si cumplió; si no, queda como "entregado sin medir". |
 | Estancamiento | Sin actualizar 4 días: ámbar. 7 días: rojo. Cualquier cambio o entrada de bitácora reinicia el contador. |
 | Paso vencido | Fecha del próximo paso anterior a hoy (hora de Argentina): chip rojo e insignia en el menú. |
-| Activar | Pide titular. Si falta la línea base, avisa: sin línea base no vas a poder comparar. |
-| Frenado | Pide qué lo frena y con quién. Completar el freno en Actualizar lo frena; borrarlo lo destraba. |
-| En medición | Pide tipo, métrica, objetivo y fecha de revisión. |
-| Cerrar | Pide resultado real y si cumplió. "Sin medición" se permite con nota. |
-| Ideas | Sin respuesta por más de 7 días: atrasada. Descartar o pausar pide motivo. Convertir crea el proyecto en cola; al activarlo, la idea pasa a "en desarrollo". |
+| Ideas | Sin respuesta por más de 7 días: atrasada. Descartar o pausar pide motivo. Convertir crea el proyecto en cola; al pasar a en curso, la idea pasa a "en desarrollo". |
 
 ## Roles
 
