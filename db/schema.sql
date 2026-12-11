@@ -14,6 +14,14 @@ CREATE TABLE IF NOT EXISTS people (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Áreas de la empresa (repertorio configurable). Opcional en cada proyecto.
+CREATE TABLE IF NOT EXISTS areas (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS ideas (
   id SERIAL PRIMARY KEY,
   title TEXT NOT NULL,
@@ -81,3 +89,9 @@ UPDATE projects SET status = 'en_curso' WHERE status IN ('activo', 'frenado');
 UPDATE projects SET status = 'hecho' WHERE status = 'cerrado';
 UPDATE projects SET status = 'archivado' WHERE status IN ('pausado', 'descartado');
 UPDATE projects SET blocker = NULL, blocker_with = NULL WHERE status <> 'en_curso' AND blocker IS NOT NULL;
+
+-- Área opcional de cada proyecto, y un repertorio inicial si todavía no hay ninguna (después se edita en Configuración)
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS area_id INT REFERENCES areas(id);
+INSERT INTO areas(name)
+  SELECT n FROM (VALUES ('Marketing'), ('Ventas minoristas'), ('Mayoristas'), ('Logística'), ('Web y sistemas'), ('Administración')) AS v(n)
+  WHERE NOT EXISTS (SELECT 1 FROM areas);

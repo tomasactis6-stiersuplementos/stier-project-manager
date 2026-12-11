@@ -153,6 +153,17 @@ async function main() {
     }
     if (p.idea) await query("UPDATE ideas SET project_id=$1 WHERE id=$2", [r!.id, p.idea]);
   }
+  // Áreas de ejemplo para los proyectos (el esquema crea el repertorio inicial)
+  const asignar: Record<string, string> = {
+    "Recontacto de carritos abandonados por bot": "Ventas minoristas", "Recompra a 10 días del fin del suplemento": "Ventas minoristas",
+    "Logística de rótulos de Correo Argentino": "Logística", "Mejora de la web stiersuplementos.ar": "Web y sistemas",
+    "Sistema de comisiones con pozo común": "Administración", "Stier Coins: programa de puntos": "Web y sistemas",
+    "Landing de Brownies Landerfit": "Marketing", "Packs Fuego: descripciones nuevas": "Marketing", "Landing Modo Noche": "Marketing",
+    "Rótulos mayoristas por Vía Cargo": "Mayoristas", "Desarrollo web para clientes mayoristas": "Mayoristas",
+  };
+  for (const [titulo, area] of Object.entries(asignar)) {
+    await query("UPDATE projects SET area_id = (SELECT id FROM areas WHERE name = $1) WHERE title = $2", [area, titulo]);
+  }
   console.log(`Listo: ${personas.length} personas, ${proyectos.length} proyectos y 7 ideas.`);
 }
 

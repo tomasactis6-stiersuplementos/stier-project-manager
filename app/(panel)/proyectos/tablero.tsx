@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { VentanaMover, type MiniProyecto, type MiniPersona } from "./ventanas";
 
-export type Card = MiniProyecto & { owner: string | null; impacto: string; nivel: string; vencido: boolean; dias: number; trabado: boolean; blockerWithName: string | null; resultado: string | null };
+export type Card = MiniProyecto & { owner: string | null; impacto: string; nivel: string; vencido: boolean; dias: number; trabado: boolean; blockerWithName: string | null; resultado: string | null; area: string | null };
 
 const COLS: { k: string; t: string }[] = [
   { k: "cola", t: "Cola" }, { k: "en_curso", t: "En curso" }, { k: "en_medicion", t: "En medición" }, { k: "hecho", t: "Hecho" }, { k: "archivado", t: "Archivado" },
@@ -51,6 +51,7 @@ export function Tablero({ proyectos, personas, admin, limite, enCurso }: { proye
                     onDragStart={admin ? (e) => { tomado.current = p.id; setArrastrando(p.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(p.id)); } : undefined}
                     onDragEnd={() => { setArrastrando(null); setSobre(null); }}
                     className={`tarjeta mini${arrastrando === p.id ? " levantada" : ""}${p.nivel === "critico" || p.trabado ? " critica" : ""}`}>
+                    {p.area && <div className="mini-area">{p.area}</div>}
                     <div className="mini-t">{p.title}</div>
                     <div className="mini-d">
                       <span>{p.owner ?? "Sin titular"}</span>

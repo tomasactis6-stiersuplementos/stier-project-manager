@@ -14,7 +14,8 @@ Es hermano del panel de [recontacto de carritos](https://github.com/tomasactis6-
 - **Actualizar** (desde cada fila de la lista o desde el detalle): qué pasó (avance, empuje o nota), próximo paso, fecha y si está trabado, en un solo guardado.
 - **Ideas:** cualquiera propone (título y nada más obligatorio) y comenta. Tomás tria: estado, impacto estimado y nota de decisión. Las descartadas y pausadas muestran el motivo en la lista. Una idea se convierte en proyecto con un clic.
 - **Resultados:** cerrados por período, tiempo promedio hasta entregar, % que cumplió el objetivo, empujes registrados, cómo salieron los proyectos y la tabla de esperado contra real. Con el interruptor **Ver con datos de ejemplo** para ver los gráficos antes de tener datos.
-- **Configuración** (solo admin): límite de proyectos en curso, umbrales de estancamiento, días para responder ideas y personas.
+- **Configuración** (solo admin): límite de proyectos en curso, umbrales de estancamiento, días para responder ideas, personas y áreas.
+- **Áreas:** repertorio editable (arranca con Marketing, Ventas minoristas, Mayoristas, Logística, Web y sistemas y Administración). Es opcional en cada proyecto, se ve en la lista, el tablero y el detalle, y se puede filtrar por área.
 
 ## Reglas
 

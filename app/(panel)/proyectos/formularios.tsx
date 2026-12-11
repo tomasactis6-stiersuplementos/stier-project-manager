@@ -2,12 +2,13 @@
 import Link from "next/link";
 import type { Proyecto } from "../../../lib/proyectos";
 import type { Persona } from "../../../lib/personas";
+import type { Area } from "../../../lib/areas";
 import { IMPACTOS, IMPACTO_LABEL } from "../../../lib/etiquetas";
 import { Tarjeta } from "../ui";
 import { Campo, SelectPersona } from "../piezas";
 import { crearAction, editarAction } from "./actions";
 
-export function FormProyecto({ p, personas, error }: { p?: Proyecto; personas: Persona[]; error?: string }) {
+export function FormProyecto({ p, personas, areas, error }: { p?: Proyecto; personas: Persona[]; areas: Area[]; error?: string }) {
   return (
     <form action={p ? editarAction : crearAction} className="pila">
       {p && <input type="hidden" name="id" value={p.id} />}
@@ -18,6 +19,12 @@ export function FormProyecto({ p, personas, error }: { p?: Proyecto; personas: P
           <Campo etq="Descripción" ayuda="Opcional. Para qué sirve, en dos o tres líneas." ancho><textarea name="description" defaultValue={p?.description ?? ""} rows={3} /></Campo>
           <div className="fila-campos">
             <Campo etq="Titular" ayuda="Uno solo. Hace falta para pasarlo a en curso."><SelectPersona name="owner_id" personas={personas} valor={p?.owner_id} vacio="Sin titular todavía" /></Campo>
+            <Campo etq="Área" ayuda="Opcional.">
+              <select name="area_id" defaultValue={p?.area_id ?? ""}>
+                <option value="">Sin área</option>
+                {areas.filter((a) => a.active || a.id === p?.area_id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </Campo>
             <Campo etq="Impacto en plata"><select name="money_impact" defaultValue={p?.money_impact ?? "medio"}>{IMPACTOS.map((k) => <option key={k} value={k}>{IMPACTO_LABEL[k]}</option>)}</select></Campo>
           </div>
           <div className="fila-campos">

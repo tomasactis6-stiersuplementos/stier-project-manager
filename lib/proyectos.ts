@@ -12,7 +12,7 @@ export type Proyecto = {
   result_type: string | null; metric: string | null; baseline: string | null; target: string | null; actual_result: string | null;
   review_date: string | null; result_outcome: string | null; outcome_note: string | null;
   created_at: Date; started_at: Date | null; delivered_at: Date | null; closed_at: Date | null; last_update_at: Date;
-  idea_id: number | null; idea_title: string | null;
+  idea_id: number | null; idea_title: string | null; area_id: number | null; area_name: string | null;
   // calculados
   trabado: boolean; nivel: Nivel; dias_sin_tocar: number; dias_en_curso: number | null; vencido: boolean;
 };
@@ -23,8 +23,8 @@ export type Movimiento = Log & { project_title: string; project_status: Estado }
 const SELECT = `SELECT p.id, p.title, p.description, p.owner_id, o.name AS owner_name, p.status, p.next_step,
   p.next_step_due::text AS next_step_due, p.definition_of_done, p.money_impact, p.blocker, p.blocker_with, b.name AS blocker_with_name,
   p.result_type, p.metric, p.baseline, p.target, p.actual_result, p.review_date::text AS review_date, p.result_outcome, p.outcome_note,
-  p.created_at, p.started_at, p.delivered_at, p.closed_at, p.last_update_at, p.idea_id, i.title AS idea_title
-  FROM projects p LEFT JOIN people o ON o.id = p.owner_id LEFT JOIN people b ON b.id = p.blocker_with LEFT JOIN ideas i ON i.id = p.idea_id`;
+  p.created_at, p.started_at, p.delivered_at, p.closed_at, p.last_update_at, p.idea_id, i.title AS idea_title, p.area_id, ar.name AS area_name
+  FROM projects p LEFT JOIN people o ON o.id = p.owner_id LEFT JOIN people b ON b.id = p.blocker_with LEFT JOIN ideas i ON i.id = p.idea_id LEFT JOIN areas ar ON ar.id = p.area_id`;
 
 function enriquecer(r: any, s: Settings, now = new Date()): Proyecto {
   const enCurso = r.status === "en_curso";
@@ -84,19 +84,19 @@ export type DatosAlta = {
   title: string; description?: string | null; owner_id?: number | null; money_impact?: string | null; definition_of_done?: string | null;
   next_step?: string | null; next_step_due?: string | null;
   result_type?: string | null; metric?: string | null; baseline?: string | null; target?: string | null; review_date?: string | null;
-  idea_id?: number | null;
+  idea_id?: number | null; area_id?: number | null;
 };
 
-const CAMPOS_EDITABLES = ["title", "description", "owner_id", "money_impact", "definition_of_done", "next_step", "next_step_due", "result_type", "metric", "baseline", "target", "review_date"] as const;
+const CAMPOS_EDITABLES = ["title", "description", "owner_id", "money_impact", "definition_of_done", "next_step", "next_step_due", "result_type", "metric", "baseline", "target", "review_date", "area_id"] as const;
 
 export async function crearProyecto(rol: Rol, d: DatosAlta): Promise<number> {
   exigir(rol, "editar_proyecto");
   if (!t(d.title)) throw new Error("Falta el nombre del proyecto.");
   const r = await one<{ id: number }>(
-    `INSERT INTO projects(title, description, owner_id, money_impact, definition_of_done, next_step, next_step_due, result_type, metric, baseline, target, review_date, idea_id)
-     VALUES ($1,$2,$3,coalesce($4,'medio'),$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+    `INSERT INTO projects(title, description, owner_id, money_impact, definition_of_done, next_step, next_step_due, result_type, metric, baseline, target, review_date, idea_id, area_id)
+     VALUES ($1,$2,$3,coalesce($4,'medio'),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
     [t(d.title), t(d.description), d.owner_id ?? null, t(d.money_impact), t(d.definition_of_done), t(d.next_step), t(d.next_step_due),
-      t(d.result_type), t(d.metric), t(d.baseline), t(d.target), t(d.review_date), d.idea_id ?? null]);
+      t(d.result_type), t(d.metric), t(d.baseline), t(d.target), t(d.review_date), d.idea_id ?? null, d.area_id ?? null]);
   await log(r!.id, "decision", d.idea_id ? "Se creó a partir de una idea y quedó en cola" : "Se creó y quedó en cola");
   return r!.id;
 }
@@ -110,7 +110,7 @@ export async function editarProyecto(rol: Rol, id: number, d: Edicion) {
   const sets: string[] = [], vals: unknown[] = [];
   for (const k of CAMPOS_EDITABLES) {
     if (!(k in d)) continue;
-    vals.push(k === "owner_id" ? (d.owner_id ?? null) : k === "money_impact" ? (t(d.money_impact) ?? "medio") : t((d as any)[k]));
+    vals.push(k === "owner_id" || k === "area_id" ? ((d as any)[k] ?? null) : k === "money_impact" ? (t(d.money_impact) ?? "medio") : t((d as any)[k]));
     sets.push(`${k} = $${vals.length}`);
   }
   if (!sets.length) return;

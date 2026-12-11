@@ -18,6 +18,7 @@ function presentes(fd: FormData, shape: Record<string, z.ZodTypeAny>) {
 export const esquemaProyecto = {
   title: texto, description: texto, owner_id: idOpcional, money_impact: opcional(IMPACTOS), definition_of_done: texto,
   next_step: texto, next_step_due: fecha, result_type: opcional(TIPOS_RESULTADO), metric: texto, baseline: texto, target: texto, review_date: fecha,
+  area_id: idOpcional,
 };
 export function leerProyecto(fd: FormData) {
   return z.object(esquemaProyecto).partial().parse(presentes(fd, esquemaProyecto));

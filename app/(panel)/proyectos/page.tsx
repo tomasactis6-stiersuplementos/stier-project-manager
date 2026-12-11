@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { listarProyectos, listarMovimientos, type Proyecto } from "../../../lib/proyectos";
 import { listarPersonas } from "../../../lib/personas";
+import { listarAreas } from "../../../lib/areas";
+import { FiltroArea } from "./filtro-area";
 import { getSettings } from "../../../lib/settings";
 import { rolActual } from "../../../lib/sesion";
 import { puede } from "../../../lib/permisos";
@@ -45,15 +47,17 @@ const VACIOS: Record<string, [string, string]> = {
 
 const PUNTO: Record<string, string> = { avance: "verde", empuje: "", freno: "ambar", decision: "gris", nota: "gris" };
 
-export default async function Proyectos({ searchParams }: { searchParams: Promise<{ f?: string; q?: string; v?: string; m?: string }> }) {
+export default async function Proyectos({ searchParams }: { searchParams: Promise<{ f?: string; q?: string; v?: string; m?: string; a?: string }> }) {
   const sp = await searchParams;
-  const [s, todos, rol, personas] = await Promise.all([getSettings(), listarProyectos(), rolActual(), listarPersonas()]);
+  const [s, todos, rol, personas, areas] = await Promise.all([getSettings(), listarProyectos(), rolActual(), listarPersonas(), listarAreas()]);
   const admin = puede(rol, "editar_proyecto");
   const vista = sp.v === "tablero" ? "tablero" : sp.v === "movimientos" ? "movimientos" : "lista";
   const filtro = sp.f === "empujar" ? EMPUJAR : FILTROS.find((x) => x.k === (sp.f || "")) ?? FILTROS[0];
   const qtxt = sp.q?.trim().toLowerCase();
   // En el tablero se ven todas las columnas: el filtro "Todos" incluye archivados
   let rows = todos.filter((p) => (vista === "tablero" && filtro.k === "" ? true : filtro.f(p, s.timezone)));
+  if (sp.a === "sin") rows = rows.filter((p) => !p.area_id);
+  else if (sp.a) rows = rows.filter((p) => String(p.area_id) === sp.a);
   if (qtxt) rows = rows.filter((p) => [p.title, p.owner_name, p.next_step, p.description].some((x) => x?.toLowerCase().includes(qtxt)));
   rows = filtro.k === "empujar" ? rows.sort(ordenEmpujar) : rows.sort((a, b) => (curso(a) && curso(b) ? ordenGravedad(a, b) : curso(a) ? -1 : curso(b) ? 1 : 0));
   const cuentaEmpujar = todos.filter((p) => EMPUJAR.f(p, s.timezone)).length;
@@ -63,7 +67,7 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
 
   const qs = (o: Record<string, string | undefined>) => {
     const base: Record<string, string> = {};
-    if (sp.f) base.f = sp.f; if (sp.q) base.q = sp.q; if (sp.v) base.v = sp.v; if (sp.m) base.m = sp.m;
+    if (sp.f) base.f = sp.f; if (sp.q) base.q = sp.q; if (sp.v) base.v = sp.v; if (sp.m) base.m = sp.m; if (sp.a) base.a = sp.a;
     for (const [a, b] of Object.entries(o)) { if (!b) delete base[a]; else base[a] = b; }
     const str = new URLSearchParams(base).toString();
     return `/proyectos${str ? `?${str}` : ""}`;
@@ -77,6 +81,8 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
         <form className="acciones">
           {sp.f && <input type="hidden" name="f" value={sp.f} />}
           {sp.v && <input type="hidden" name="v" value={sp.v} />}
+          {sp.a && <input type="hidden" name="a" value={sp.a} />}
+          {vista !== "movimientos" && <FiltroArea areas={areas.filter((x) => x.active || todos.some((p) => p.area_id === x.id))} />}
           {vista !== "movimientos" && <label className="buscador"><Icono n="buscar" /><input name="q" defaultValue={sp.q} placeholder="Buscar por proyecto, titular o paso" /></label>}
           {admin && <Link className="boton primario" href="/proyectos/nuevo">Nuevo proyecto</Link>}
         </form>
@@ -129,19 +135,20 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
         </section>
       ) : vista === "tablero" ? (
         <Tablero admin={admin} limite={s.wip_limit} enCurso={enCurso} personas={mp}
-          proyectos={rows.map((p) => ({ ...mini(p), owner: p.owner_name, impacto: p.money_impact, nivel: p.nivel, vencido: p.vencido, dias: p.dias_sin_tocar, trabado: p.trabado, blockerWithName: p.blocker_with_name, resultado: p.result_outcome }))} />
+          proyectos={rows.map((p) => ({ ...mini(p), owner: p.owner_name, impacto: p.money_impact, nivel: p.nivel, vencido: p.vencido, dias: p.dias_sin_tocar, trabado: p.trabado, blockerWithName: p.blocker_with_name, resultado: p.result_outcome, area: p.area_name }))} />
       ) : (
         <section className="tarjeta" style={{ padding: 0 }}>
           {rows.length === 0 ? <Vacio icono={qtxt ? "buscar" : "proyecto"} titulo={qtxt ? "No encontramos nada" : vt}>{qtxt ? "Probá con otra búsqueda o sacá el filtro." : vd}</Vacio> : (
             <div style={{ overflowX: "auto" }}>
               <table>
-                <thead><tr><th>Proyecto</th><th>Titular</th><th>Estado</th><th>Próximo paso</th><th>Fecha</th><th>Impacto</th><th className="num">Última novedad</th>{admin && <th />}</tr></thead>
+                <thead><tr><th>Proyecto</th><th>Área</th><th>Titular</th><th>Estado</th><th>Próximo paso</th><th>Fecha</th><th>Impacto</th><th className="num">Última novedad</th>{admin && <th />}</tr></thead>
                 <tbody>
                   {rows.map((p) => {
                     const h = `/proyectos/${p.id}`;
                     return (
                       <tr key={p.id} className="clic">
                         <Celda href={h} className="envuelve"><b>{p.title}</b>{p.trabado && <div className="sec">Trabado con {p.blocker_with_name}: {p.blocker}</div>}</Celda>
+                        <Celda href={h}>{p.area_name ? <span className="chip chico area">{p.area_name}</span> : <span className="tenue">—</span>}</Celda>
                         <Celda href={h}>{p.owner_name ?? <span className="tenue">Sin titular</span>}</Celda>
                         <Celda href={h}>{curso(p) ? <Salud p={p} /> : p.status === "hecho" ? <span style={{ display: "inline-flex", gap: 6 }}><ChipEstado s={p.status} /><ChipResultado r={p.result_outcome} /></span> : <ChipEstado s={p.status} />}</Celda>
                         <Celda href={h} className="envuelve paso">{p.next_step ?? <span className="tenue">—</span>}</Celda>

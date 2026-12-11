@@ -4,6 +4,8 @@ import { saveSettings } from "../lib/settings";
 import { crearProyecto, moverProyecto, actualizarProyecto, obtenerProyecto, logsDe, cargaWip, agregarLog, listarMovimientos } from "../lib/proyectos";
 import { crearIdea, convertirIdea, triarIdea, comentarIdea, listarIdeas, obtenerIdea } from "../lib/ideas";
 import { guardarPersona } from "../lib/personas";
+import { guardarArea, listarAreas } from "../lib/areas";
+import { editarProyecto } from "../lib/proyectos";
 import { estancamiento, pasoVencido, ideaAtrasada, diasEntre, faltantes } from "../lib/reglas";
 import { puede, rutaPermitida, SinPermiso } from "../lib/permisos";
 import { getResultados } from "../lib/resultados";
@@ -210,6 +212,23 @@ describe("permisos", () => {
     await expect(convertirIdea("viewer", id)).rejects.toBeInstanceOf(SinPermiso);
     await expect(guardarPersona("viewer", { name: "Otro" })).rejects.toBeInstanceOf(SinPermiso);
     expect((await obtenerProyecto(p))!.status).toBe("cola");
+  });
+});
+
+describe("áreas", () => {
+  it("vienen con un repertorio inicial editable, son opcionales y solo el admin las configura", async () => {
+    const iniciales = await listarAreas();
+    expect(iniciales.map((a) => a.name)).toContain("Logística");
+    await guardarArea("admin", { name: "Producto" });
+    const prod = (await listarAreas()).find((a) => a.name === "Producto")!;
+    const p = await crearProyecto("admin", { title: "Sin área" });
+    expect((await obtenerProyecto(p))!.area_id).toBeNull();
+    await editarProyecto("admin", p, { area_id: prod.id });
+    expect((await obtenerProyecto(p))!.area_name).toBe("Producto");
+    await guardarArea("admin", { id: prod.id, name: "Producto", active: false });
+    expect((await listarAreas(true)).some((a) => a.id === prod.id)).toBe(false);
+    expect((await obtenerProyecto(p))!.area_name).toBe("Producto");
+    await expect(guardarArea("viewer", { name: "X" })).rejects.toBeInstanceOf(SinPermiso);
   });
 });
 

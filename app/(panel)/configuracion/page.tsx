@@ -1,9 +1,10 @@
 import { getSettings } from "../../../lib/settings";
 import { listarPersonas } from "../../../lib/personas";
+import { listarAreas } from "../../../lib/areas";
 import { query } from "../../../lib/db";
 import { Tarjeta } from "../ui";
 import { Campo } from "../piezas";
-import { saveSettingsAction, savePersonaAction } from "./actions";
+import { saveSettingsAction, savePersonaAction, saveAreaAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +12,8 @@ export default async function Config({ searchParams }: { searchParams: Promise<{
   const sp = await searchParams;
   const s = await getSettings();
   const personas = await listarPersonas();
+  const areas = await listarAreas();
+  const usoArea = await query<{ area_id: number; n: number }>(`SELECT area_id, count(*)::int AS n FROM projects WHERE area_id IS NOT NULL AND status <> 'archivado' GROUP BY area_id`);
   const uso = await query<{ id: number; proyectos: number; ideas: number }>(
     `SELECT p.id, (SELECT count(*) FROM projects x WHERE x.owner_id = p.id AND x.status IN ('activo','frenado','cola','en_medicion'))::int AS proyectos,
        (SELECT count(*) FROM ideas i WHERE i.submitted_by = p.id)::int AS ideas FROM people p`);
@@ -61,6 +64,28 @@ export default async function Config({ searchParams }: { searchParams: Promise<{
               <button className="boton chico primario">Agregar</button>
             </form>
             <p className="sec" style={{ padding: "0 18px 16px", margin: 0 }}>Las personas inactivas no aparecen para elegir, pero se mantienen en el historial.</p>
+          </Tarjeta>
+
+          <div id="areas" />
+          <Tarjeta titulo={<span style={{ fontSize: 20, fontWeight: 700 }}>Áreas</span>} sub="Para agrupar proyectos. Es opcional en cada proyecto y se puede filtrar por área en Proyectos." linea cuerpo={false}>
+            {areas.map((a) => {
+              const n = usoArea.find((x) => x.area_id === a.id)?.n ?? 0;
+              return (
+                <form key={a.id} action={saveAreaAction} className="persona">
+                  <input type="hidden" name="id" value={a.id} />
+                  <input name="name" defaultValue={a.name} required aria-label="Nombre del área" />
+                  <label className="interruptor" title="Activa"><input type="checkbox" name="active" defaultChecked={a.active} /></label>
+                  <button className="boton chico">Guardar</button>
+                  {n > 0 && <span className="sec persona-uso">{n} proyecto{n === 1 ? "" : "s"}</span>}
+                </form>
+              );
+            })}
+            <form action={saveAreaAction} className="persona nueva">
+              <input name="name" required placeholder="Nueva área" aria-label="Nueva área" />
+              <input type="hidden" name="active" value="on" />
+              <button className="boton chico primario">Agregar</button>
+            </form>
+            <p className="sec" style={{ padding: "0 18px 16px", margin: 0 }}>Las áreas inactivas no aparecen para elegir, pero los proyectos que ya la tienen la conservan.</p>
           </Tarjeta>
         </div>
       </div>

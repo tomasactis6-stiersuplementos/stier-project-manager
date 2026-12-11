@@ -6,6 +6,7 @@ import { rolActual } from "../../../lib/sesion";
 import { exigir } from "../../../lib/permisos";
 import { saveSettings } from "../../../lib/settings";
 import { guardarPersona } from "../../../lib/personas";
+import { guardarArea } from "../../../lib/areas";
 import { leerIdOpcional, mensajeError } from "../../../lib/formulario";
 
 const entero = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
@@ -34,4 +35,14 @@ export async function savePersonaAction(fd: FormData) {
   } catch (e) { redirect(`/configuracion?error=${encodeURIComponent(mensajeError(e))}#personas`); }
   revalidatePath("/", "layout");
   redirect("/configuracion#personas");
+}
+
+export async function saveAreaAction(fd: FormData) {
+  const rol = await rolActual();
+  exigir(rol, "configurar");
+  try {
+    await guardarArea(rol!, { id: leerIdOpcional(fd.get("id")), name: String(fd.get("name") ?? ""), active: fd.get("active") === "on" });
+  } catch (e) { redirect(`/configuracion?error=${encodeURIComponent(mensajeError(e))}#areas`); }
+  revalidatePath("/", "layout");
+  redirect("/configuracion#areas");
 }

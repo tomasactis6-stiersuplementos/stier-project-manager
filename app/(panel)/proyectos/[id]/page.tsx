@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { obtenerProyecto, logsDe } from "../../../../lib/proyectos";
 import { listarPersonas } from "../../../../lib/personas";
+import { listarAreas } from "../../../../lib/areas";
 import { getSettings } from "../../../../lib/settings";
 import { rolActual } from "../../../../lib/sesion";
 import { puede } from "../../../../lib/permisos";
@@ -25,7 +26,7 @@ export default async function Detalle({ params, searchParams }: { params: Promis
   if (!/^\d+$/.test(id)) notFound();
   const p = await obtenerProyecto(Number(id));
   if (!p) notFound();
-  const [s, logs, personas, rol] = await Promise.all([getSettings(), logsDe(p.id), listarPersonas(), rolActual()]);
+  const [s, logs, personas, rol, areas] = await Promise.all([getSettings(), logsDe(p.id), listarPersonas(), rolActual(), listarAreas()]);
   const tz = s.timezone;
   const admin = puede(rol, "editar_proyecto");
   const curso = p.status === "en_curso";
@@ -37,7 +38,7 @@ export default async function Detalle({ params, searchParams }: { params: Promis
       <>
         <Link href={`/proyectos/${p.id}`} className="volver">← {p.title}</Link>
         <div className="titulo"><h1>Editar proyecto</h1></div>
-        <div style={{ maxWidth: 760 }}><FormProyecto p={p} personas={personas} error={sp.error} /></div>
+        <div style={{ maxWidth: 760 }}><FormProyecto p={p} personas={personas} areas={areas} error={sp.error} /></div>
       </>
     );
   }
@@ -52,6 +53,7 @@ export default async function Detalle({ params, searchParams }: { params: Promis
         <h1 style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           {p.title}
           <ChipEstado s={p.status} chico={false} />
+          {p.area_name && <Chip t={p.area_name} c="area" chico={false} />}
           {p.trabado && <Chip t="Trabado" c="rojo" chico={false} />}
         </h1>
         {admin && (
@@ -110,6 +112,7 @@ export default async function Detalle({ params, searchParams }: { params: Promis
               <dt>Titular</dt><dd>{p.owner_name ?? <span style={{ color: "var(--ambar)" }}>Sin titular</span>}</dd>
               {curso && <><dt>Estado</dt><dd><Salud p={p} /></dd></>}
               <dt>Próximo paso</dt><dd>{p.next_step ?? "—"}{p.next_step_due && <div className={`sec${p.vencido ? " vencida" : ""}`}>para el {fechaCorta(p.next_step_due)}</div>}</dd>
+              <dt>Área</dt><dd>{p.area_name ?? <span className="tenue">Sin área</span>}</dd>
               <dt>Impacto</dt><dd><Impacto v={p.money_impact} /></dd>
               {p.idea_id && <><dt>Idea de origen</dt><dd><Link href={`/ideas/${p.idea_id}`} style={{ textDecoration: "underline", textUnderlineOffset: 2 }}>{p.idea_title}</Link></dd></>}
               <dt>Creado</dt><dd>{fmtLocal(p.created_at, tz)}</dd>

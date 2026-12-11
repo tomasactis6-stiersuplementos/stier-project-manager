@@ -424,3 +424,8 @@ details.opcional > summary::-webkit-details-marker { display: none; }
 .ventana { background: var(--tarjeta); }
 .ventana .campo, .actualizar .campo { text-align: left; align-items: stretch; }
 .ventana .fila-campos > .campo:not(.ancho) { flex: 0 0 auto; }
+
+/* Áreas */
+.chip.area { background: transparent; border: 1px solid var(--linea-3); color: var(--texto-3); }
+.mini-area { color: var(--texto-4); font-size: 12px; font-weight: 500; text-transform: none; margin-bottom: 4px; }
+.filtro-area { height: 40px; min-width: 170px; }
