@@ -173,6 +173,19 @@ async function main() {
   for (const [titulo, area] of Object.entries(asignar)) {
     await query("UPDATE projects SET area_id = (SELECT id FROM areas WHERE name = $1) WHERE title = $2", [area, titulo]);
   }
+  // El próximo paso de cada proyecto pasa a ser su primer paso; se suman algunos pasos siguientes de ejemplo
+  await query(`INSERT INTO project_steps(project_id, text, owner_id, due_date, position)
+    SELECT p.id, p.next_step, p.next_step_owner, p.next_step_due, 0 FROM projects p
+    WHERE p.next_step IS NOT NULL AND NOT EXISTS (SELECT 1 FROM project_steps st WHERE st.project_id = p.id)`);
+  const siguientes: Record<string, string[]> = {
+    "Mejora de la web stiersuplementos.ar": ["Rediseñar las 10 fichas más vendidas", "Renovar la home", "Publicar y revisar con Seba"],
+    "Recontacto de carritos abandonados por bot": ["Probar el flujo con 20 carritos", "Dejarlo andando todos los días"],
+  };
+  for (const [titulo, pasos] of Object.entries(siguientes)) {
+    for (const [i, x] of pasos.entries()) {
+      await query(`INSERT INTO project_steps(project_id, text, position) SELECT id, $2, $3 FROM projects WHERE title = $1`, [titulo, x, i + 1]);
+    }
+  }
   console.log(`Listo: ${personas.length} personas, ${proyectos.length} proyectos y 7 ideas.`);
 }
 

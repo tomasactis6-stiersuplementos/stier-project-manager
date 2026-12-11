@@ -103,6 +103,7 @@ export async function crearProyecto(rol: Rol, d: DatosAlta): Promise<number> {
      VALUES ($1,$2,$3,coalesce($4,'medio'),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
     [t(d.title), t(d.description), d.owner_id ?? null, t(d.money_impact), t(d.definition_of_done), t(d.next_step), t(d.next_step_due),
       t(d.result_type), t(d.metric), t(d.baseline), t(d.target), t(d.review_date), d.idea_id ?? null, d.area_id ?? null, t(d.due_date), d.next_step_owner ?? null, t(d.expected_result)]);
+  if (t(d.next_step)) await fijarPasoActual(r!.id, { text: d.next_step, owner_id: d.next_step_owner ?? null, due_date: d.next_step_due ?? null });
   await log(r!.id, "decision", d.idea_id ? "Se creó a partir de una idea y quedó en cola" : "Se creó y quedó en cola");
   return r!.id;
 }
@@ -122,6 +123,9 @@ export async function editarProyecto(rol: Rol, id: number, d: Edicion) {
   if (!sets.length) return;
   vals.push(id);
   await query(`UPDATE projects SET ${sets.join(", ")}, last_update_at = now() WHERE id = $${vals.length}`, vals);
+  if ("next_step" in d || "next_step_owner" in d || "next_step_due" in d) {
+    await fijarPasoActual(id, { text: d.next_step, owner_id: d.next_step_owner, due_date: d.next_step_due });
+  }
 }
 
 export type Actualizacion = {
@@ -140,8 +144,10 @@ export async function actualizarProyecto(rol: Rol, id: number, a: Actualizacion)
   if (!p) return { ok: false, motivo: "no_existe", mensaje: "El proyecto no existe." };
   const paso = a.next_step === undefined ? p.next_step : t(a.next_step);
   const responsable = a.next_step_owner === undefined ? p.next_step_owner : a.next_step_owner ?? null;
-  await query(`UPDATE projects SET next_step = $1, next_step_due = $2, next_step_owner = $3, last_update_at = now() WHERE id = $4`,
-    [paso, a.next_step_due === undefined ? p.next_step_due : t(a.next_step_due), responsable, id]);
+  if (a.next_step !== undefined || a.next_step_owner !== undefined || a.next_step_due !== undefined) {
+    await fijarPasoActual(id, { text: a.next_step, owner_id: a.next_step_owner, due_date: a.next_step_due });
+  }
+  await query(`UPDATE projects SET last_update_at = now() WHERE id = $1`, [id]);
   if (responsable && responsable !== p.next_step_owner && paso) {
     const quien = await one<{ name: string }>(`SELECT name FROM people WHERE id=$1`, [responsable]);
     if (quien && responsable !== p.owner_id) await log(id, "nota", `Próximo paso a cargo de ${quien.name}: ${paso}`, responsable);
@@ -212,6 +218,9 @@ export async function moverProyecto(rol: Rol, id: number, to: Estado, d: DatosMo
      WHERE id = $9`,
     [to, owner ?? null, t(d.next_step), t(d.next_step_due), t(d.metric), t(d.review_date), t(d.actual_result), outcome, id, t(d.due_date), d.next_step_owner ?? null, t(d.metrics_url)]);
 
+  if (t(d.next_step) || d.next_step_owner !== undefined || t(d.next_step_due)) {
+    await fijarPasoActual(id, { text: d.next_step ?? undefined, owner_id: d.next_step_owner, due_date: d.next_step_due ?? undefined });
+  }
   const nota = t(d.nota);
   await log(id, "decision", `${ETQ(p.status)} → ${ETQ(to)}${nota ? `: ${nota}` : ""}`);
 
@@ -239,34 +248,83 @@ export async function completarMovimiento(rol: Rol, id: number, d: { nota?: stri
   if (partes.length) await log(id, "nota", partes.join(" · "));
 }
 
-// ── Pasos (checklist) ──
-export type Paso = { id: number; project_id: number; text: string; done: boolean; position: number };
+// ── Pasos: una sola secuencia. El paso actual es el primero sin tildar. ──
+export type Paso = { id: number; project_id: number; text: string; done: boolean; position: number; owner_id: number | null; owner_name: string | null; due_date: string | null };
+const SELECT_PASO = `SELECT st.id, st.project_id, st.text, st.done, st.position, st.owner_id, pe.name AS owner_name, st.due_date::text AS due_date
+  FROM project_steps st LEFT JOIN people pe ON pe.id = st.owner_id`;
 
 export async function listarPasos(projectId: number): Promise<Paso[]> {
-  return query<Paso>(`SELECT id, project_id, text, done, position FROM project_steps WHERE project_id = $1 ORDER BY position, id`, [projectId]);
+  return query<Paso>(`${SELECT_PASO} WHERE st.project_id = $1 ORDER BY st.position, st.id`, [projectId]);
 }
 
-export async function agregarPaso(rol: Rol, projectId: number, text: string): Promise<Paso> {
+/** Copia el paso actual a projects.next_step* (lo usan las tarjetas, las reglas de "sin movimiento" y los resúmenes) */
+export async function sincronizarPaso(projectId: number) {
+  const st = await one<{ text: string; owner_id: number | null; due_date: string | null }>(
+    `SELECT text, owner_id, due_date::text AS due_date FROM project_steps WHERE project_id = $1 AND NOT done ORDER BY position, id LIMIT 1`, [projectId]);
+  await query(`UPDATE projects SET next_step = $2, next_step_owner = $3, next_step_due = $4::date WHERE id = $1`,
+    [projectId, st?.text ?? null, st?.owner_id ?? null, st?.due_date ?? null]);
+}
+
+type CamposPaso = { text?: string | null; owner_id?: number | null; due_date?: string | null };
+
+/** Cambia el paso actual (o lo crea si no hay ninguno pendiente). Lo usan los formularios viejos de "próximo paso". */
+export async function fijarPasoActual(projectId: number, c: CamposPaso) {
+  const actual = await one<{ id: number }>(`SELECT id FROM project_steps WHERE project_id = $1 AND NOT done ORDER BY position, id LIMIT 1`, [projectId]);
+  if (actual) await cambiarPaso(actual.id, c);
+  else if (t(c.text)) await insertarPaso(projectId, { ...c, text: t(c.text) });
+  await sincronizarPaso(projectId);
+}
+
+async function insertarPaso(projectId: number, c: CamposPaso) {
+  return one<{ id: number }>(
+    `INSERT INTO project_steps(project_id, text, owner_id, due_date, position)
+     VALUES ($1, $2, $3, $4::date, coalesce((SELECT max(position) + 1 FROM project_steps WHERE project_id = $1), 0)) RETURNING id`,
+    [projectId, t(c.text)!.slice(0, 300), c.owner_id ?? null, t(c.due_date)]);
+}
+
+async function cambiarPaso(stepId: number, c: CamposPaso) {
+  const sets: string[] = [], vals: unknown[] = [stepId];
+  if (c.text !== undefined && t(c.text)) { vals.push(t(c.text)!.slice(0, 300)); sets.push(`text = $${vals.length}`); }
+  if (c.owner_id !== undefined) { vals.push(c.owner_id ?? null); sets.push(`owner_id = $${vals.length}`); }
+  if (c.due_date !== undefined) { vals.push(t(c.due_date)); sets.push(`due_date = $${vals.length}::date`); }
+  if (sets.length) await query(`UPDATE project_steps SET ${sets.join(", ")} WHERE id = $1`, vals);
+}
+
+export async function agregarPaso(rol: Rol, projectId: number, text: string, extra: Omit<CamposPaso, "text"> = {}): Promise<number> {
   exigir(rol, "editar_proyecto");
-  const tx = t(text);
-  if (!tx) throw new Error("El paso está vacío.");
-  const r = await one<Paso>(
-    `INSERT INTO project_steps(project_id, text, position)
-     VALUES ($1, $2, coalesce((SELECT max(position) + 1 FROM project_steps WHERE project_id = $1), 0))
-     RETURNING id, project_id, text, done, position`, [projectId, tx.slice(0, 300)]);
-  return r!;
+  if (!t(text)) throw new Error("El paso está vacío.");
+  const r = await insertarPaso(projectId, { ...extra, text });
+  await sincronizarPaso(projectId);
+  return r!.id;
 }
 
-/** Tildar un paso cuenta como avance: queda en el historial y saca al proyecto de "sin movimiento" */
+export async function editarPaso(rol: Rol, stepId: number, c: CamposPaso) {
+  exigir(rol, "editar_proyecto");
+  const st = await one<{ project_id: number }>(`SELECT project_id FROM project_steps WHERE id = $1`, [stepId]);
+  if (!st) return;
+  await cambiarPaso(stepId, c);
+  await sincronizarPaso(st.project_id);
+}
+
+/** Tildar un paso cuenta como avance: queda en el historial, saca al proyecto de "sin movimiento" y el siguiente pasa a ser el actual */
 export async function marcarPaso(rol: Rol, stepId: number, done: boolean) {
   exigir(rol, "editar_proyecto");
-  const st = await one<Paso>(`SELECT id, project_id, text, done, position FROM project_steps WHERE id = $1`, [stepId]);
+  const st = await one<Paso>(`${SELECT_PASO} WHERE st.id = $1`, [stepId]);
   if (!st || st.done === done) return;
   await query(`UPDATE project_steps SET done = $2, done_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1`, [stepId, done]);
+  await sincronizarPaso(st.project_id);
   if (done) await log(st.project_id, "avance", `Paso hecho: ${st.text}`);
 }
 
 export async function borrarPaso(rol: Rol, stepId: number) {
   exigir(rol, "editar_proyecto");
-  await query(`DELETE FROM project_steps WHERE id = $1`, [stepId]);
+  const st = await one<{ project_id: number }>(`DELETE FROM project_steps WHERE id = $1 RETURNING project_id`, [stepId]);
+  if (st) await sincronizarPaso(st.project_id);
+}
+
+/** Cambia el orden: la lista de ids de pasos en el orden nuevo */
+export async function ordenarPasos(rol: Rol, projectId: number, ids: number[]) {
+  exigir(rol, "editar_proyecto");
+  for (let i = 0; i < ids.length; i++) await query(`UPDATE project_steps SET position = $1 WHERE id = $2 AND project_id = $3`, [i, ids[i], projectId]);
+  await sincronizarPaso(projectId);
 }

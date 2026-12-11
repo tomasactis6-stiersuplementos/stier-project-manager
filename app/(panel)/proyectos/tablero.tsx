@@ -200,7 +200,7 @@ export function Tablero({ proyectos, personas, areas, admin, limite, enCurso, di
                         </div>
                       )}
                       {p.status === "hecho" && p.actual_result && <div className="t-lectura">{p.actual_result}</div>}
-                      {p.pasosT > 0 && p.status !== "hecho" && p.status !== "archivado" && (
+                      {p.pasosT > 1 && p.status !== "hecho" && p.status !== "archivado" && (
                         <div className="t-pasos" title={`${p.pasosH} de ${p.pasosT} pasos hechos`}>
                           <div><span style={{ width: `${(p.pasosH / p.pasosT) * 100}%` }} /></div><em>{p.pasosH}/{p.pasosT}</em>
                         </div>

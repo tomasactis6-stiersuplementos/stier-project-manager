@@ -88,6 +88,110 @@ function SelectPersona({ valor, personas, vacio, disabled, onChange }: { valor: 
   );
 }
 
+type PasoD = Detalle["pasos"][number];
+
+/** Pasos y paso actual en una sola lista: el actual es el primero sin tildar; al tildarlo, avanza solo */
+function Secuencia({ pasos, admin, personas, hoy, onAccion }: {
+  pasos: PasoD[]; admin: boolean; personas: MiniPersona[]; hoy: string;
+  onAccion: (accion: "agregar" | "editar" | "marcar" | "borrar" | "ordenar", id: number, valor?: unknown) => void;
+}) {
+  const [nuevo, setNuevo] = useState("");
+  const [abierto, setAbierto] = useState<number | null>(null);
+  const [verHechos, setVerHechos] = useState(false);
+  const [arrastra, setArrastra] = useState<number | null>(null);
+  const hechos = pasos.filter((p) => p.done);
+  const pendientes = pasos.filter((p) => !p.done);
+  const actual = pendientes[0];
+
+  const editor = (p: PasoD) => (
+    <div className="sec-editor">
+      <div className="h-fila">
+        <SelectPersona valor={p.owner_id} personas={personas} vacio="Sin responsable" disabled={!admin} onChange={(v) => onAccion("editar", p.id, { owner_id: v || null })} />
+        <Fecha key={`${p.id}-${p.due_date}`} name={`paso-${p.id}`} defaultValue={p.due_date} disabled={!admin} onChange={(v) => onAccion("editar", p.id, { due_date: v || null })} />
+      </div>
+    </div>
+  );
+  const meta = (p: PasoD) => {
+    const d = p.due_date ? diasHasta(p.due_date, hoy) : null;
+    if (!p.owner_name && d === null) return null;
+    return (
+      <span className="sec-meta">
+        {p.owner_name && <span>{p.owner_name}</span>}
+        {d !== null && <span className={d < 0 ? "rojo" : d <= 1 ? "ambar" : ""}>{d < 0 ? `venció ${relativo(d)}` : relativo(d)}</span>}
+      </span>
+    );
+  };
+  const texto = (p: PasoD, clase: string) => (
+    <Crece key={`tx-${p.id}-${p.text}`} className={clase} defaultValue={p.text} readOnly={!admin}
+      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+      onBlur={(e) => { const v = e.target.value.trim(); if (!v) e.target.value = p.text; else if (v !== p.text) onAccion("editar", p.id, { text: v }); }} />
+  );
+  const check = (p: PasoD) => (
+    <button type="button" className="paso-check" role="checkbox" aria-checked={p.done} aria-label={p.done ? "Desmarcar" : "Marcar como hecho"} disabled={!admin}
+      onClick={(e) => { e.stopPropagation(); onAccion("marcar", p.id, !p.done); }}>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+    </button>
+  );
+  const soltarEn = (destino: number) => {
+    if (arrastra === null || arrastra === destino) return;
+    const ids = pendientes.map((p) => p.id).filter((i) => i !== arrastra);
+    ids.splice(ids.indexOf(destino), 0, arrastra);
+    onAccion("ordenar", 0, [...hechos.map((h) => h.id), ...ids]);
+    setArrastra(null);
+  };
+
+  return (
+    <div className="secuencia">
+      {pasos.length > 0 && (
+        <div className="pasos-barra"><div><span style={{ width: `${(hechos.length / pasos.length) * 100}%` }} /></div><em>{hechos.length} de {pasos.length}</em></div>
+      )}
+      {hechos.length > 0 && (
+        <>
+          <button type="button" className="sec-hechos-t" onClick={() => setVerHechos(!verHechos)}>
+            <span className="sec-ok">✓</span>{hechos.length} {hechos.length === 1 ? "paso hecho" : "pasos hechos"}<i className={verHechos ? "abierto" : ""}>›</i>
+          </button>
+          {verHechos && hechos.map((p) => (
+            <div key={p.id} className="paso-item hecho">{check(p)}<span className="paso-t">{p.text}</span>{admin && <button type="button" className="paso-x" aria-label="Borrar paso" onClick={() => onAccion("borrar", p.id)}>×</button>}</div>
+          ))}
+        </>
+      )}
+
+      {actual ? (
+        <div className="sec-actual" key={`actual-${actual.id}`}>
+          <div className="sec-actual-etq">Paso actual {meta(actual)}</div>
+          <div className="sec-actual-fila">{check(actual)}{texto(actual, "sec-actual-t")}{admin && <button type="button" className="paso-x" aria-label="Borrar paso" onClick={() => onAccion("borrar", actual.id)}>×</button>}</div>
+          {editor(actual)}
+        </div>
+      ) : pasos.length > 0 ? (
+        <div className="sec-listo">✓ Todos los pasos hechos. Agregá el siguiente o pasalo a Rodaje.</div>
+      ) : null}
+
+      {pendientes.slice(1).map((p, i) => (
+        <div key={p.id} className={`paso-item siguiente${abierto === p.id ? " abierto" : ""}${arrastra === p.id ? " arrastrando" : ""}`}
+          draggable={admin} onDragStart={() => setArrastra(p.id)} onDragEnd={() => setArrastra(null)}
+          onDragOver={(e) => { if (arrastra !== null) e.preventDefault(); }} onDrop={() => soltarEn(p.id)}>
+          <div className="paso-fila" onClick={() => setAbierto(abierto === p.id ? null : p.id)}>
+            <span className="paso-n">{i + 2}</span>
+            <span className="paso-t">{p.text}</span>
+            {meta(p)}
+            {admin && <button type="button" className="paso-x" aria-label="Borrar paso" onClick={(e) => { e.stopPropagation(); onAccion("borrar", p.id); }}>×</button>}
+          </div>
+          {abierto === p.id && <div className="paso-abierto">{texto(p, "h-area")}{editor(p)}</div>}
+        </div>
+      ))}
+
+      {admin && (
+        <label className="paso-nuevo">
+          <span aria-hidden>+</span>
+          <input value={nuevo} onChange={(e) => setNuevo(e.target.value)} placeholder={pasos.length ? "Agregar un paso (y Enter)…" : "Primer paso (y Enter)…"}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (nuevo.trim()) { onAccion("agregar", 0, nuevo.trim()); setNuevo(""); } } }} />
+        </label>
+      )}
+      {pasos.length === 0 && !admin && <p className="sec" style={{ margin: 0 }}>Sin pasos cargados.</p>}
+    </div>
+  );
+}
+
 export function PanelLateral({ id, hoy, admin, personas, areas, version, onClose, onMover }: {
   id: number; hoy: string; admin: boolean; personas: MiniPersona[]; areas: MiniArea[]; version: number;
   onClose: () => void; onMover: (p: MiniProyecto, to: string) => void;
@@ -124,10 +228,12 @@ export function PanelLateral({ id, hoy, admin, personas, areas, version, onClose
     for (const [k, v] of Object.entries(datos)) fd.set(k, v);
     await listo(await actualizarAction(fd));
   };
-  const paso = async (accion: "agregar" | "marcar" | "borrar", pid: number, v?: string | boolean) => {
-    if (d && accion === "marcar") setD({ ...d, pasos: d.pasos.map((x) => (x.id === pid ? { ...x, done: Boolean(v) } : x)) }); // se ve al instante
+  const paso = async (accion: "agregar" | "editar" | "marcar" | "borrar" | "ordenar", pid: number, v?: unknown) => {
+    // Se ve al instante; después se confirma con el servidor
+    if (d && accion === "marcar") setD({ ...d, pasos: d.pasos.map((x) => (x.id === pid ? { ...x, done: Boolean(v) } : x)) });
     if (d && accion === "borrar") setD({ ...d, pasos: d.pasos.filter((x) => x.id !== pid) });
-    await listo(await pasoAction(accion, pid, v));
+    if (d && accion === "ordenar") { const ids = v as number[]; setD({ ...d, pasos: ids.map((i) => d.pasos.find((x) => x.id === i)!).filter(Boolean) }); }
+    await listo(await pasoAction(accion, accion === "agregar" || accion === "ordenar" ? id : pid, v));
   };
 
   const p = d?.p;
@@ -188,29 +294,10 @@ export function PanelLateral({ id, hoy, admin, personas, areas, version, onClose
               </div>
             </div>
 
-            {(p.status === "en_curso" || p.status === "cola") && (
-              <div className="h-bloque">
-                <div className="h-etq">Próximo paso</div>
-                <Crece key={`ns-${p.id}-${p.next_step}`} className="h-input" defaultValue={p.next_step ?? ""} readOnly={ro} placeholder="Una acción concreta"
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
-                  onBlur={(e) => { if (e.target.value.trim() !== (p.next_step ?? "")) actualizar({ next_step: e.target.value.trim() }); }} />
-                <div className="h-fila" style={{ marginTop: 10 }}>
-                  <div className="h-campo">
-                    <div className="h-etq">Lo hace</div>
-                    <SelectPersona valor={p.next_step_owner ?? p.owner_id} personas={personas} vacio="El titular" disabled={ro}
-                      onChange={(v) => actualizar({ next_step_owner: v })} />
-                  </div>
-                  <div className="h-campo">
-                    <div className="h-etq">Para cuándo {p.next_step_due && <span className={p.vencido ? "rojo" : ""}>· {relativo(diasHasta(p.next_step_due, hoy))}</span>}</div>
-                    <Fecha key={`nsd-${p.id}-${p.next_step_due}`} name="next_step_due_v" defaultValue={p.next_step_due} disabled={ro} onChange={(v) => actualizar({ next_step_due: v })} />
-                  </div>
-                </div>
-              </div>
-            )}
 
             <div className="h-campo">
               <div className="h-etq">Pasos</div>
-              <Pasos pasos={d.pasos} admin={admin} onAgregar={(t) => paso("agregar", p.id, t)} onMarcar={(pid, v) => paso("marcar", pid, v)} onBorrar={(pid) => paso("borrar", pid)} />
+              <Secuencia pasos={d.pasos} admin={admin} personas={personas} hoy={hoy} onAccion={paso} />
             </div>
 
             <div className="h-campo">

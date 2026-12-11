@@ -115,15 +115,24 @@ export async function guardarCampoAction(fd: FormData): Promise<{ ok: boolean; m
   return { ok: true };
 }
 
-/** Pasos (checklist): agregar, tildar/destildar y borrar */
-export async function pasoAction(accion: "agregar" | "marcar" | "borrar", id: number, valor?: string | boolean): Promise<{ ok: boolean; mensaje?: string }> {
+/** Pasos: agregar, editar (texto, responsable, fecha), tildar/destildar, borrar y ordenar */
+export async function pasoAction(accion: "agregar" | "editar" | "marcar" | "borrar" | "ordenar", id: number, valor?: unknown): Promise<{ ok: boolean; mensaje?: string }> {
   const rol = await rolActual();
   exigir(rol, "editar_proyecto");
-  const { agregarPaso, marcarPaso, borrarPaso } = await import("../../../lib/proyectos");
+  const L = await import("../../../lib/proyectos");
   try {
-    if (accion === "agregar") await agregarPaso(rol!, Number(id), String(valor ?? ""));
-    else if (accion === "marcar") await marcarPaso(rol!, Number(id), Boolean(valor));
-    else await borrarPaso(rol!, Number(id));
+    if (accion === "agregar") await L.agregarPaso(rol!, Number(id), String(valor ?? ""));
+    else if (accion === "editar") {
+      const v = (valor ?? {}) as { text?: string; owner_id?: string | number | null; due_date?: string | null };
+      await L.editarPaso(rol!, Number(id), {
+        ...(v.text !== undefined ? { text: String(v.text) } : {}),
+        ...(v.owner_id !== undefined ? { owner_id: v.owner_id ? Number(v.owner_id) : null } : {}),
+        ...(v.due_date !== undefined ? { due_date: v.due_date && /^\d{4}-\d{2}-\d{2}$/.test(v.due_date) ? v.due_date : null } : {}),
+      });
+    }
+    else if (accion === "marcar") await L.marcarPaso(rol!, Number(id), Boolean(valor));
+    else if (accion === "borrar") await L.borrarPaso(rol!, Number(id));
+    else await L.ordenarPasos(rol!, Number(id), (valor as number[]).map(Number));
   } catch (e) { return { ok: false, mensaje: mensajeError(e) }; }
   revalidatePath("/", "layout");
   return { ok: true };
@@ -137,6 +146,7 @@ export async function crearRapidoAction(fd: FormData): Promise<{ ok: boolean; id
     const id = await crearProyecto(rol!, { ...leerProyecto(fd), title: String(fd.get("title") ?? "") });
     const pasos = fd.getAll("paso").map(String).map((x) => x.trim()).filter(Boolean);
     if (pasos.length) { const { agregarPaso } = await import("../../../lib/proyectos"); for (const x of pasos) await agregarPaso(rol!, id, x); }
+    else if (fd.get("next_step")) { /* ya lo crea crearProyecto */ }
     revalidatePath("/", "layout");
     return { ok: true, id };
   } catch (e) { return { ok: false, mensaje: mensajeError(e) }; }

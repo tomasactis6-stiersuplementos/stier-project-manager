@@ -265,3 +265,31 @@ describe("resultados", () => {
     expect((await one<{ n: number }>("SELECT count(*)::int n FROM project_logs WHERE project_id=$1", [p]))!.n).toBeGreaterThan(2);
   });
 });
+
+describe("pasos y paso actual unificados", () => {
+  it("el paso actual es el primero sin tildar y avanza solo al tildarlo", async () => {
+    const { agregarPaso, marcarPaso, listarPasos } = await import("../lib/proyectos");
+    const p = await nuevo("Con pasos");
+    const a = await agregarPaso("admin", p, "Armar el flujo");
+    await agregarPaso("admin", p, "Probarlo con 20 carritos", { owner_id: valen });
+    expect((await obtenerProyecto(p))!.next_step).toBe("Armar el flujo");
+    await marcarPaso("admin", a, true);
+    const pr = (await obtenerProyecto(p))!;
+    expect(pr.next_step).toBe("Probarlo con 20 carritos");
+    expect(pr.next_step_owner_name).toBe("Valentín");
+    expect((await logsDe(p))[0].body).toBe("Paso hecho: Armar el flujo");
+    expect((await listarPasos(p)).filter((x) => x.done)).toHaveLength(1);
+  });
+  it("responsable y fecha son opcionales, y editar el 'próximo paso' cambia el paso actual", async () => {
+    const { listarPasos, marcarPaso } = await import("../lib/proyectos");
+    const p = await nuevo("Sin responsables", { next_step: "Paso uno" });
+    expect(await listarPasos(p)).toHaveLength(1);
+    expect((await obtenerProyecto(p))!.next_step_owner).toBeNull();
+    await actualizarProyecto("admin", p, { next_step: "Paso uno, corregido" });
+    const ps = await listarPasos(p);
+    expect(ps).toHaveLength(1);
+    expect(ps[0].text).toBe("Paso uno, corregido");
+    await marcarPaso("admin", ps[0].id, true);
+    expect((await obtenerProyecto(p))!.next_step).toBeNull();
+  });
+});

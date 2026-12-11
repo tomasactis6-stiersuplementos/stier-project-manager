@@ -119,3 +119,11 @@ CREATE TABLE IF NOT EXISTS project_steps (
   done_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS project_steps_project ON project_steps(project_id, position);
+
+-- Pasos y próximo paso unificados (dic 2026): cada paso puede tener responsable y fecha (opcionales).
+-- El "paso actual" es el primer paso sin tildar; se copia a projects.next_step* para tarjetas, reglas y resúmenes.
+ALTER TABLE project_steps ADD COLUMN IF NOT EXISTS owner_id INT REFERENCES people(id);
+ALTER TABLE project_steps ADD COLUMN IF NOT EXISTS due_date DATE;
+INSERT INTO project_steps(project_id, text, owner_id, due_date, position)
+  SELECT p.id, p.next_step, p.next_step_owner, p.next_step_due, 0 FROM projects p
+  WHERE p.next_step IS NOT NULL AND trim(p.next_step) <> '' AND NOT EXISTS (SELECT 1 FROM project_steps st WHERE st.project_id = p.id);
