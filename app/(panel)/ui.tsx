@@ -205,11 +205,19 @@ export function Chip({ t, c = "", chico = true }: { t: ReactNode; c?: string; ch
 export const hace = (dias: number | null | undefined) => (dias === null || dias === undefined ? "—" : dias <= 0 ? "hoy" : dias === 1 ? "ayer" : `hace ${dias} días`);
 
 /** Fecha corta "12/12" desde YYYY-MM-DD */
+/** Fechas siempre en DD/MM/AA */
 export const fechaCorta = (ymd: string | null | undefined) => {
   if (!ymd) return "—";
-  const [, m, d] = ymd.split("-");
-  return `${+d}/${+m}`;
+  const [y, m, d] = ymd.slice(0, 10).split("-");
+  return `${d}/${m}/${y.slice(2)}`;
 };
+const DIAS_SEM = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+/** "jue 18/12/26" */
+export const fechaDia = (ymd: string) => `${DIAS_SEM[new Date(ymd.slice(0, 10) + "T12:00:00Z").getUTCDay()]} ${fechaCorta(ymd)}`;
+/** Días de hoy a la fecha (negativo si ya pasó) */
+export const diasHasta = (ymd: string, hoy: string) => Math.round((Date.parse(ymd.slice(0, 10) + "T12:00:00Z") - Date.parse(hoy + "T12:00:00Z")) / 86400_000);
+/** "hoy", "mañana", "en 5 días", "hace 2 días" */
+export const relativo = (dias: number) => dias === 0 ? "hoy" : dias === 1 ? "mañana" : dias === -1 ? "ayer" : dias > 0 ? `en ${dias} días` : `hace ${-dias} días`;
 
 /** Línea base → objetivo → real */
 export function Resultado({ base, objetivo, real, chip }: { base?: string | null; objetivo?: string | null; real?: string | null; chip?: ReactNode }) {

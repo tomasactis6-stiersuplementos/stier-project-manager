@@ -447,3 +447,78 @@ details.opcional > summary::-webkit-details-marker { display: none; }
 .mov-cab:hover { background: var(--hueco); }
 .mov-cab h3 { font-size: 17px; font-weight: 600; }
 @media (max-width: 760px) { .tablero.seis { grid-template-columns: repeat(6, 230px); } }
+
+/* ── Tablero v3: más ancho, con color por estado y por área ── */
+.pagina:has(.tablero) { max-width: 1760px; }
+.tablero.seis { grid-template-columns: repeat(5, minmax(245px, 1fr)) minmax(200px, .8fr); gap: 14px; }
+@media (max-width: 760px) { .tablero.seis { grid-template-columns: repeat(6, 260px); } }
+.columna { --col: var(--texto-4); border-top: 3px solid var(--col); }
+.columna[data-col="cola"] { --col: #8a8f98; }
+.columna[data-col="en_curso"] { --col: #3987e5; }
+.columna[data-col="sin_movimiento"] { --col: var(--ambar); }
+.columna[data-col="en_medicion"] { --col: #b37fe8; }
+.columna[data-col="hecho"] { --col: var(--verde); }
+.columna[data-col="archivado"] { --col: #4a4d55; }
+.columna.auto { border-top-style: solid; }
+.columna[data-col="sin_movimiento"]:not(.con-alerta) { --col: #5c4a2a; }
+.col-t { display: inline-flex; align-items: center; gap: 8px; }
+.col-t i { width: 9px; height: 9px; border-radius: 50%; background: var(--col); }
+
+.tarjeta.mini { --area: var(--texto-4); padding: 12px 13px 12px 15px; position: relative; overflow: hidden; }
+.tarjeta.mini::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--area); opacity: .85; }
+.mini-area { display: inline-flex; align-items: center; gap: 6px; color: var(--area); font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.mini-area i { width: 7px; height: 7px; border-radius: 2px; background: var(--area); }
+.mini-t { font-size: 15px; }
+.mini-d { margin-top: 8px; }
+.mini-quien { display: inline-flex; align-items: center; gap: 7px; color: var(--texto-2); }
+.mini-quien b { width: 20px; height: 20px; border-radius: 50%; background: var(--gris-chip); color: var(--texto); display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; }
+.mini-alerta { margin-top: 9px; font-size: 12.5px; font-weight: 600; padding: 5px 9px; border-radius: 6px; }
+.mini-alerta.ambar { background: var(--ambar-fondo); color: var(--ambar); }
+.mini-alerta.rojo { background: var(--rojo-fondo); color: var(--rojo-suave); }
+.mini-bloque { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--linea); }
+.mini-etq { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--texto-4); margin-bottom: 3px; }
+.mini-bloque .mini-paso { margin: 0; padding: 0; border: 0; color: var(--texto); font-size: 13.5px; line-height: 1.4; }
+.mini-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 12.5px; color: var(--texto-3); }
+.mini-meta .rojo { color: var(--rojo-suave); font-weight: 600; }
+.mini-meta .ambar { color: var(--ambar); font-weight: 600; }
+.mini-entrega { display: flex; align-items: baseline; gap: 7px; margin-top: 10px; padding: 7px 10px; border-radius: 7px; background: var(--hueco, rgba(255,255,255,.03)); border: 1px solid var(--linea); font-size: 12.5px; color: var(--texto-3); }
+.mini-entrega span { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.mini-entrega b { color: var(--texto); font-size: 13.5px; }
+.mini-entrega em { font-style: normal; margin-left: auto; }
+.mini-entrega.verde { background: var(--verde-fondo); border-color: rgba(75,217,138,.25); }
+.mini-entrega.verde em, .mini-entrega.verde span { color: var(--verde); }
+.mini-entrega.ambar { background: var(--ambar-fondo); border-color: #4a3a1e; }
+.mini-entrega.ambar em, .mini-entrega.ambar span { color: var(--ambar); }
+.mini-entrega.rojo { background: var(--rojo-fondo); border-color: #5a2328; }
+.mini-entrega.rojo em, .mini-entrega.rojo span { color: var(--rojo-suave); }
+.mini-entrega.azul { background: #122033; border-color: #1f3a5c; }
+.mini-entrega.azul em, .mini-entrega.azul span { color: #7fb2f0; }
+
+/* Campo de fecha DD/MM/AA */
+.fecha { position: relative; display: flex; align-items: stretch; }
+.fecha input[type="text"] { flex: 1; min-width: 0; padding-right: 38px; }
+.fecha-cal { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--texto-3); display: grid; place-items: center; cursor: pointer; }
+.fecha-cal:hover { background: var(--gris-chip); color: var(--texto); }
+.fecha-nativo { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+
+/* ¿Qué se hizo esta semana? */
+.hecho-sem { display: flex; flex-direction: column; gap: 14px; }
+.hecho-sem .cuentas { display: flex; flex-wrap: wrap; gap: 8px; }
+.hecho-proy { border: 1px solid var(--linea); border-radius: var(--radio-chico); padding: 11px 13px; }
+.hecho-proy h4 { margin: 0; font-size: 14.5px; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.hecho-proy h4 a:hover { text-decoration: underline; }
+.hecho-proy ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.hecho-proy li { display: grid; grid-template-columns: 92px 1fr 64px; gap: 10px; font-size: 13.5px; color: var(--texto-2); align-items: baseline; }
+.hecho-proy li .tipo { font-size: 12px; font-weight: 600; }
+.hecho-proy li .tipo.verde { color: var(--verde); }
+.hecho-proy li .tipo.rojo { color: var(--rojo-suave); }
+.hecho-proy li .tipo.gris { color: var(--texto-3); }
+.hecho-proy li .tipo.azul { color: #7fb2f0; }
+.hecho-proy li .cuando { color: var(--texto-4); font-size: 12.5px; text-align: right; }
+.tablero.seis { grid-template-columns: repeat(5, minmax(215px, 1fr)) minmax(160px, .65fr); }
+.mini-entrega { white-space: nowrap; }
+.mini-entrega em { overflow: hidden; text-overflow: ellipsis; }
+.mini-entrega { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; align-items: baseline; }
+.mini-entrega span { grid-row: 1; grid-column: 1; }
+.mini-entrega em { grid-row: 1; grid-column: 2; margin: 0; font-size: 12px; }
+.mini-entrega b { grid-row: 2; grid-column: 1 / 3; font-size: 14px; }

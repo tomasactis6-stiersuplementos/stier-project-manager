@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { moverAction, actualizarAction, retomarAction } from "./actions";
+import { Fecha } from "../fecha";
 
 export type MiniProyecto = {
   id: number; title: string; status: string; owner_id: number | null; due_date: string | null;
@@ -84,7 +85,7 @@ export function VentanaMover({ p, to, personas, onClose, onDone }: { p: MiniProy
           <>
             <div className="fila-campos">
               <label className="campo ancho">Titular del proyecto<Personas name="owner_id" personas={personas} valor={p.owner_id} vacio="Elegí quién lo lleva" requerido /></label>
-              <label className="campo">Fecha del proyecto<input type="date" name="due_date" defaultValue={p.due_date ?? ""} required /></label>
+              <label className="campo">Fecha del proyecto<Fecha name="due_date" defaultValue={p.due_date ?? ""} required /></label>
             </div>
             <Paso p={p} personas={personas} />
           </>
@@ -92,7 +93,7 @@ export function VentanaMover({ p, to, personas, onClose, onDone }: { p: MiniProy
         {to === "en_medicion" && (
           <div className="fila-campos">
             <label className="campo ancho">Qué vas a mirar<input name="metric" defaultValue={p.metric ?? ""} placeholder="Ej.: recontactos por semana" /></label>
-            <label className="campo">Revisar el<input type="date" name="review_date" defaultValue={p.review_date ?? ""} /></label>
+            <label className="campo">Revisar el<Fecha name="review_date" defaultValue={p.review_date ?? ""} /></label>
           </div>
         )}
         {to === "hecho" && (
@@ -138,7 +139,7 @@ function Paso({ p, personas }: { p: MiniProyecto; personas: MiniPersona[] }) {
       <label className="campo ancho">Próximo paso<input name="next_step" defaultValue={p.next_step ?? ""} placeholder="Una acción concreta" /></label>
       <div className="fila-campos">
         <label className="campo ancho">Lo hace<Personas name="next_step_owner" personas={personas} valor={p.next_step_owner ?? p.owner_id} vacio="El titular" /></label>
-        <label className="campo">Para cuándo<input type="date" name="next_step_due" defaultValue={p.next_step_due ?? ""} /></label>
+        <label className="campo">Para cuándo<Fecha name="next_step_due" defaultValue={p.next_step_due ?? ""} /></label>
       </div>
     </div>
   );

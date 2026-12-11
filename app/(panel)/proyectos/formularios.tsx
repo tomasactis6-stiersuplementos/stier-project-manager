@@ -7,6 +7,7 @@ import { IMPACTOS, IMPACTO_LABEL } from "../../../lib/etiquetas";
 import { Tarjeta } from "../ui";
 import { Campo, SelectPersona } from "../piezas";
 import { crearAction, editarAction } from "./actions";
+import { Fecha } from "../fecha";
 
 export function FormProyecto({ p, personas, areas, error }: { p?: Proyecto; personas: Persona[]; areas: Area[]; error?: string }) {
   return (
@@ -27,11 +28,11 @@ export function FormProyecto({ p, personas, areas, error }: { p?: Proyecto; pers
             </Campo>
             <Campo etq="Impacto en plata"><select name="money_impact" defaultValue={p?.money_impact ?? "medio"}>{IMPACTOS.map((k) => <option key={k} value={k}>{IMPACTO_LABEL[k]}</option>)}</select></Campo>
           </div>
-          <Campo etq="Fecha del proyecto" ayuda="Cuándo tiene que estar terminado. Hace falta para pasarlo a en curso."><input type="date" name="due_date" defaultValue={p?.due_date ?? ""} /></Campo>
+          <Campo etq="Fecha del proyecto" ayuda="Cuándo tiene que estar terminado. Hace falta para pasarlo a en curso."><Fecha name="due_date" defaultValue={p?.due_date ?? ""} /></Campo>
           <div className="fila-campos">
             <Campo etq="Próximo paso" ancho><input name="next_step" defaultValue={p?.next_step ?? ""} placeholder="Una acción concreta" /></Campo>
             <Campo etq="Lo hace"><SelectPersona name="next_step_owner" personas={personas} valor={p?.next_step_owner ?? p?.owner_id} vacio="El titular" /></Campo>
-            <Campo etq="Para cuándo" ayuda="Opcional."><input type="date" name="next_step_due" defaultValue={p?.next_step_due ?? ""} /></Campo>
+            <Campo etq="Para cuándo" ayuda="Opcional."><Fecha name="next_step_due" defaultValue={p?.next_step_due ?? ""} /></Campo>
           </div>
         </div>
       </Tarjeta>
@@ -43,7 +44,7 @@ export function FormProyecto({ p, personas, areas, error }: { p?: Proyecto; pers
           <div className="fila-campos">
             <Campo etq="Cómo está hoy"><input name="baseline" defaultValue={p?.baseline ?? ""} style={{ width: 160 }} /></Campo>
             <Campo etq="A dónde querés llegar"><input name="target" defaultValue={p?.target ?? ""} style={{ width: 160 }} /></Campo>
-            <Campo etq="Revisar el"><input type="date" name="review_date" defaultValue={p?.review_date ?? ""} /></Campo>
+            <Campo etq="Revisar el"><Fecha name="review_date" defaultValue={p?.review_date ?? ""} /></Campo>
           </div>
         </div>
       </details>

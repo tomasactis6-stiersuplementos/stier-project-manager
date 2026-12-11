@@ -65,5 +65,6 @@ export function fmtLocal(date: Date | string | null | undefined, tz = "America/A
   if (!date) return "—";
   const d = typeof date === "string" ? new Date(date) : date;
   const p = localParts(d, tz);
-  return `${p.day}/${p.month} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+  const dd = (v: number) => String(v).padStart(2, "0");
+  return `${dd(p.day)}/${dd(p.month)}/${String(p.year).slice(2)} ${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
 }

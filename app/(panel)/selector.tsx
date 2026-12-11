@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PRESETS, GRAN_LABEL, type Periodo, type Gran } from "../../lib/periodos";
+import { Fecha } from "./fecha";
 
 /** Selector de período (estilo Tiendanube) + agrupación día / semana / mes. Funciona sin JavaScript. */
 export function SelectorPeriodo({ per, base, extra = {}, sinGran }: { per: Periodo; base: string; extra?: Record<string, string>; sinGran?: boolean }) {
@@ -34,8 +35,8 @@ export function SelectorPeriodo({ per, base, extra = {}, sinGran }: { per: Perio
             <h4>Personalizado</h4>
             <input type="hidden" name="p" value="personalizado" />
             {Object.entries(extra).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-            <label className="campo">Desde<input type="date" name="desde" defaultValue={per.desde} required /></label>
-            <label className="campo">Hasta<input type="date" name="hasta" defaultValue={per.hasta} required /></label>
+            <label className="campo">Desde<Fecha name="desde" defaultValue={per.desde} required /></label>
+            <label className="campo">Hasta<Fecha name="hasta" defaultValue={per.hasta} required /></label>
             <button className="boton primario">Aplicar</button>
             <span className="sec">Se compara con el mismo largo de tiempo justo antes.</span>
           </form>

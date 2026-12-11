@@ -6,7 +6,7 @@ import { getSettings } from "../../../lib/settings";
 import { rolActual } from "../../../lib/sesion";
 import { puede } from "../../../lib/permisos";
 import { resolvePeriodo } from "../../../lib/periodos";
-import { ordenGravedad, ordenEmpujar, pasoHoyOVencido } from "../../../lib/reglas";
+import { ordenGravedad, ordenEmpujar, pasoHoyOVencido, hoyYmd } from "../../../lib/reglas";
 import { fmtLocal } from "../../../lib/time";
 import { LOG_LABEL, lbl } from "../../../lib/etiquetas";
 import { Vacio, Icono, hace, fechaCorta } from "../ui";
@@ -177,11 +177,11 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
           )}
         </>
       ) : vista === "tablero" ? (
-        <Tablero admin={admin} limite={s.wip_limit} enCurso={enCurso} personas={mp} diasAviso={s.aging_warning_days}
+        <Tablero hoy={hoyYmd(s.timezone)} admin={admin} limite={s.wip_limit} enCurso={enCurso} personas={mp} diasAviso={s.aging_warning_days}
           proyectos={rows.map((p) => ({
             ...mini(p), owner: p.owner_name, pasoDe: p.next_step_owner && p.next_step_owner !== p.owner_id ? p.next_step_owner_name : null,
             impacto: p.money_impact, nivel: p.nivel, inactivo: p.inactivo, vencido: p.vencido, fueraDeFecha: p.fuera_de_fecha,
-            dias: p.dias_sin_tocar, resultado: p.result_outcome, area: p.area_name,
+            dias: p.dias_sin_tocar, resultado: p.result_outcome, area: p.area_name, areaId: p.area_id,
           }))} />
       ) : (
         <section className="tarjeta" style={{ padding: 0 }}>
