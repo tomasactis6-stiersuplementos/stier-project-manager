@@ -8,8 +8,8 @@ import { rolActual } from "../../../../lib/sesion";
 import { puede } from "../../../../lib/permisos";
 import { fmtLocal } from "../../../../lib/time";
 import { ESTADOS, LOG_LABEL, lbl } from "../../../../lib/etiquetas";
-import { Tarjeta, Resultado, Chip, Vacio, hace, fechaCorta } from "../../ui";
-import { ChipEstado, ChipResultado, Impacto, Salud } from "../../piezas";
+import { Tarjeta, Chip, Vacio, hace, fechaCorta } from "../../ui";
+import { ChipEstado, Impacto, Salud } from "../../piezas";
 import { FormProyecto } from "../formularios";
 import { BotonMover, FormActualizar } from "../ventanas";
 import { mini, miniPersonas } from "../mini";
@@ -43,8 +43,6 @@ export default async function Detalle({ params, searchParams }: { params: Promis
     );
   }
 
-  const conDatos = Boolean(p.metric || p.baseline || p.target || p.actual_result);
-  const hayResultado = conDatos || p.status === "en_medicion" || p.status === "hecho";
 
   return (
     <>
@@ -93,12 +91,13 @@ export default async function Detalle({ params, searchParams }: { params: Promis
               </ul>
             )}
           </Tarjeta>
-          {hayResultado && (
-            <Tarjeta titulo="Resultado" sub={p.metric ? `${p.metric}${p.review_date ? ` · se revisa el ${fechaCorta(p.review_date)}` : ""}` : "No se definió qué medir. Está bien: no todo proyecto se puede medir."} linea>
-              {conDatos ? <Resultado base={p.baseline} objetivo={p.target} real={p.actual_result} chip={p.result_outcome ? <ChipResultado r={p.result_outcome} /> : undefined} />
-                : p.result_outcome ? <ChipResultado r={p.result_outcome} /> : <span className="tenue">Todavía sin resultado.</span>}
-            </Tarjeta>
-          )}
+          <Tarjeta titulo="Resultado" sub="Lo que se espera y cómo anda. Los números de cada proyecto se siguen en su propio panel." linea>
+            <dl className="datos">
+              <dt>Resultado esperado</dt><dd>{p.expected_result ?? <span className="tenue">Sin definir. Se carga en Editar.</span>}</dd>
+              {(p.status === "en_medicion" || p.status === "hecho") && <><dt>Primera lectura</dt><dd>{p.actual_result ?? <span className="tenue">{p.status === "en_medicion" ? `En rodaje${p.review_date ? ` hasta el ${fechaCorta(p.review_date)}` : ""}` : "Sin cargar"}</span>}</dd></>}
+              {p.metrics_url && <><dt>Panel de métricas</dt><dd><a href={p.metrics_url} target="_blank" rel="noreferrer" className="enlace">Abrir ↗</a></dd></>}
+            </dl>
+          </Tarjeta>
         </div>
 
         <div className="pila">

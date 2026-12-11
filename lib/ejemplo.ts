@@ -22,6 +22,7 @@ export function resultadosEjemplo(from: Date, to: Date, tz: string, gran: Gran =
     cerrados, entregados, dias_entrega: 16 + r() * 9, medidos, cumplieron: cumplio,
     pct_cumplio: medidos ? cumplio / medidos : null, empujes: Math.round(dias * 0.9),
     serie, outcomes: { cumplio, parcial, no_cumplio: no, sin_medicion: sin },
+    puntualidad: { a_tiempo: Math.round(entregados * 0.68), tarde: Math.round(entregados * 0.22), sin_fecha: Math.max(0, entregados - Math.round(entregados * 0.68) - Math.round(entregados * 0.22)) },
     porImpacto: [
       { impacto: "alto", total: 14, cerrados: Math.round(cerrados * 0.4) },
       { impacto: "medio", total: 17, cerrados: Math.round(cerrados * 0.4) },
@@ -30,10 +31,9 @@ export function resultadosEjemplo(from: Date, to: Date, tz: string, gran: Gran =
   };
 }
 
-/** Filas de ejemplo para la tabla de esperado contra real */
+/** Filas de ejemplo para la tabla de resultado esperado y primera lectura */
 export const TABLA_EJEMPLO = [
-  { id: 0, title: "Recontacto de carritos por bot", status: "en_medicion", metric: "Facturación recuperada por mes", baseline: "$0", target: "$1.500.000", actual_result: null, result_outcome: null, review_date: "2027-01-15" },
-  { id: 0, title: "Landing Modo Noche", status: "cerrado", metric: "Conversión de la landing", baseline: "1,1%", target: "2%", actual_result: "2,4%", result_outcome: "cumplio", review_date: "2026-11-10" },
-  { id: 0, title: "Rótulos automáticos de Correo", status: "cerrado", metric: "Minutos por despacho", baseline: "6 min", target: "2 min", actual_result: "3 min", result_outcome: "parcial", review_date: "2026-11-28" },
-  { id: 0, title: "Grupo VIP de WhatsApp", status: "cerrado", metric: "Miembros nuevos por semana", baseline: "40", target: "150", actual_result: "60", result_outcome: "no_cumplio", review_date: "2026-10-30" },
+  { id: 0, title: "Recontacto de carritos por bot", status: "en_medicion", expected_result: "Que los carritos abandonados se recontacten solos todos los días", actual_result: null, metrics_url: null, owner_name: "Valentín" },
+  { id: 0, title: "Landing Modo Noche", status: "hecho", expected_result: "Una landing propia que venda el pack sin pasar por WhatsApp", actual_result: "Funciona y vende sola; la conversión se sigue en el panel de Meta", metrics_url: "https://business.facebook.com", owner_name: "Nico" },
+  { id: 0, title: "Rótulos automáticos de Correo", status: "hecho", expected_result: "Despachar sin cargar rótulos a mano", actual_result: "Funciona; Luciano lo usa todos los días", metrics_url: null, owner_name: "Luciano" },
 ];

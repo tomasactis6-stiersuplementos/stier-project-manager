@@ -13,6 +13,7 @@ export type Proyecto = {
   review_date: string | null; result_outcome: string | null; outcome_note: string | null;
   created_at: Date; started_at: Date | null; delivered_at: Date | null; closed_at: Date | null; last_update_at: Date;
   idea_id: number | null; idea_title: string | null; area_id: number | null; area_name: string | null;
+  expected_result: string | null; metrics_url: string | null;
   // calculados
   /** En curso, varios días sin novedades y sin un paso programado por delante (automático) */
   inactivo: boolean; nivel: Nivel; dias_sin_tocar: number; dias_en_curso: number | null; vencido: boolean;
@@ -26,7 +27,7 @@ export type Movimiento = Log & { project_title: string; project_status: Estado }
 const SELECT = `SELECT p.id, p.title, p.description, p.owner_id, o.name AS owner_name, p.status, p.due_date::text AS due_date, p.next_step,
   p.next_step_due::text AS next_step_due, p.next_step_owner, so.name AS next_step_owner_name, p.definition_of_done, p.money_impact, p.blocker, p.blocker_with, b.name AS blocker_with_name,
   p.result_type, p.metric, p.baseline, p.target, p.actual_result, p.review_date::text AS review_date, p.result_outcome, p.outcome_note,
-  p.created_at, p.started_at, p.delivered_at, p.closed_at, p.last_update_at, p.idea_id, i.title AS idea_title, p.area_id, ar.name AS area_name
+  p.created_at, p.started_at, p.delivered_at, p.closed_at, p.last_update_at, p.idea_id, i.title AS idea_title, p.area_id, ar.name AS area_name, p.expected_result, p.metrics_url
   FROM projects p LEFT JOIN people o ON o.id = p.owner_id LEFT JOIN people b ON b.id = p.blocker_with LEFT JOIN ideas i ON i.id = p.idea_id LEFT JOIN areas ar ON ar.id = p.area_id LEFT JOIN people so ON so.id = p.next_step_owner`;
 
 function enriquecer(r: any, s: Settings, now = new Date()): Proyecto {
@@ -68,7 +69,7 @@ export async function listarMovimientos(desde: Date, hasta: Date, todo = false, 
     ORDER BY l.created_at DESC, l.id DESC LIMIT $3`, [desde, hasta, limite]);
 }
 
-/** Cuántos proyectos hay en curso contra el límite. En medición no cuenta. */
+/** Cuántos proyectos hay en curso contra el límite. Rodaje no cuenta. */
 export async function cargaWip(): Promise<{ usados: number; limite: number }> {
   const s = await getSettings();
   const r = await one<{ usados: number }>(`SELECT count(*) FILTER (WHERE status='en_curso')::int AS usados FROM projects`);
@@ -86,19 +87,19 @@ export type DatosAlta = {
   title: string; description?: string | null; owner_id?: number | null; money_impact?: string | null; definition_of_done?: string | null;
   due_date?: string | null; next_step?: string | null; next_step_due?: string | null; next_step_owner?: number | null;
   result_type?: string | null; metric?: string | null; baseline?: string | null; target?: string | null; review_date?: string | null;
-  idea_id?: number | null; area_id?: number | null;
+  idea_id?: number | null; area_id?: number | null; expected_result?: string | null; metrics_url?: string | null;
 };
 
-const CAMPOS_EDITABLES = ["title", "description", "owner_id", "money_impact", "definition_of_done", "next_step", "next_step_due", "result_type", "metric", "baseline", "target", "review_date", "area_id", "due_date", "next_step_owner"] as const;
+const CAMPOS_EDITABLES = ["title", "description", "owner_id", "money_impact", "definition_of_done", "next_step", "next_step_due", "result_type", "metric", "baseline", "target", "review_date", "area_id", "due_date", "next_step_owner", "expected_result", "metrics_url"] as const;
 
 export async function crearProyecto(rol: Rol, d: DatosAlta): Promise<number> {
   exigir(rol, "editar_proyecto");
   if (!t(d.title)) throw new Error("Falta el nombre del proyecto.");
   const r = await one<{ id: number }>(
-    `INSERT INTO projects(title, description, owner_id, money_impact, definition_of_done, next_step, next_step_due, result_type, metric, baseline, target, review_date, idea_id, area_id, due_date, next_step_owner)
-     VALUES ($1,$2,$3,coalesce($4,'medio'),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
+    `INSERT INTO projects(title, description, owner_id, money_impact, definition_of_done, next_step, next_step_due, result_type, metric, baseline, target, review_date, idea_id, area_id, due_date, next_step_owner, expected_result)
+     VALUES ($1,$2,$3,coalesce($4,'medio'),$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
     [t(d.title), t(d.description), d.owner_id ?? null, t(d.money_impact), t(d.definition_of_done), t(d.next_step), t(d.next_step_due),
-      t(d.result_type), t(d.metric), t(d.baseline), t(d.target), t(d.review_date), d.idea_id ?? null, d.area_id ?? null, t(d.due_date), d.next_step_owner ?? null]);
+      t(d.result_type), t(d.metric), t(d.baseline), t(d.target), t(d.review_date), d.idea_id ?? null, d.area_id ?? null, t(d.due_date), d.next_step_owner ?? null, t(d.expected_result)]);
   await log(r!.id, "decision", d.idea_id ? "Se creó a partir de una idea y quedó en cola" : "Se creó y quedó en cola");
   return r!.id;
 }
@@ -162,8 +163,8 @@ export type DatosMover = {
   next_step?: string | null; next_step_due?: string | null; next_step_owner?: number | null;
   /** Al pasar a medición: qué se va a mirar y cuándo (opcional) */
   metric?: string | null; review_date?: string | null;
-  /** Al marcar hecho: qué se logró y cómo salió (opcional) */
-  actual_result?: string | null; result_outcome?: string | null;
+  /** Al marcar hecho: primera lectura en texto y link al panel de métricas (opcional) */
+  actual_result?: string | null; result_outcome?: string | null; metrics_url?: string | null;
 };
 
 const ETQ = (s: Estado) => ESTADO_LABEL[s]?.[0] ?? s;
@@ -198,7 +199,7 @@ export async function moverProyecto(rol: Rol, id: number, to: Estado, d: DatosMo
        next_step_owner = coalesce($11, next_step_owner),
        next_step = coalesce($3, next_step), next_step_due = coalesce($4::date, next_step_due),
        metric = coalesce($5, metric), review_date = coalesce($6::date, review_date),
-       actual_result = coalesce($7, actual_result), result_outcome = $8,
+       actual_result = coalesce($7, actual_result), result_outcome = $8, metrics_url = coalesce($12, metrics_url),
        blocker = CASE WHEN $1 = 'en_curso' THEN blocker ELSE NULL END,
        blocker_with = CASE WHEN $1 = 'en_curso' THEN blocker_with ELSE NULL END,
        started_at = CASE WHEN $1 = 'en_curso' THEN coalesce(started_at, now()) ELSE started_at END,
@@ -206,7 +207,7 @@ export async function moverProyecto(rol: Rol, id: number, to: Estado, d: DatosMo
        closed_at = CASE WHEN $1 = 'hecho' THEN now() WHEN $1 = 'archivado' THEN closed_at ELSE NULL END,
        last_update_at = now()
      WHERE id = $9`,
-    [to, owner ?? null, t(d.next_step), t(d.next_step_due), t(d.metric), t(d.review_date), t(d.actual_result), outcome, id, t(d.due_date), d.next_step_owner ?? null]);
+    [to, owner ?? null, t(d.next_step), t(d.next_step_due), t(d.metric), t(d.review_date), t(d.actual_result), outcome, id, t(d.due_date), d.next_step_owner ?? null, t(d.metrics_url)]);
 
   const nota = t(d.nota);
   await log(id, "decision", `${ETQ(p.status)} → ${ETQ(to)}${nota ? `: ${nota}` : ""}`);
@@ -224,3 +225,13 @@ export async function agregarLog(rol: Rol, id: number, type: TipoLog, body: stri
 }
 
 export { CUENTA_WIP };
+
+/** Después de un movimiento rápido: agrega una nota y, si se terminó, la primera lectura y el link al panel */
+export async function completarMovimiento(rol: Rol, id: number, d: { nota?: string | null; actual_result?: string | null; metrics_url?: string | null }) {
+  exigir(rol, "editar_proyecto");
+  if (t(d.actual_result) || t(d.metrics_url)) {
+    await query(`UPDATE projects SET actual_result = coalesce($2, actual_result), metrics_url = coalesce($3, metrics_url) WHERE id = $1`, [id, t(d.actual_result), t(d.metrics_url)]);
+  }
+  const partes = [t(d.nota), t(d.actual_result) && `Primera lectura: ${t(d.actual_result)}`].filter(Boolean);
+  if (partes.length) await log(id, "nota", partes.join(" · "));
+}

@@ -1,13 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { VentanaMover, VentanaRetomar, type MiniProyecto, type MiniPersona } from "./ventanas";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { moverAction, retomarAction } from "./actions";
+import { VentanaMover, VentanaCompletar, type MiniProyecto, type MiniPersona } from "./ventanas";
 import { PanelLateral } from "./panel-lateral";
 import { fechaCorta, diasHasta, relativo } from "../ui";
 
 export type Card = MiniProyecto & {
   owner: string | null; pasoDe: string | null; impacto: string; nivel: string; inactivo: boolean; vencido: boolean; fueraDeFecha: boolean;
-  dias: number; resultado: string | null; area: string | null; areaId: number | null;
+  dias: number; resultado: string | null; area: string | null; areaId: number | null; metrics_url: string | null;
 };
 
 /** "Sin movimiento" no es un estado: es una columna automática para los proyectos en curso que se quedaron quietos */
@@ -15,7 +17,7 @@ const COLS: { k: string; t: string; d: string }[] = [
   { k: "cola", t: "Cola", d: "Esperan su turno" },
   { k: "en_curso", t: "En curso", d: "Alguien lo está haciendo" },
   { k: "sin_movimiento", t: "Sin movimiento", d: "Varios días sin novedades" },
-  { k: "en_medicion", t: "En medición", d: "Entregado, en observación" },
+  { k: "en_medicion", t: "Rodaje", d: "Entregado, se sigue de cerca" },
   { k: "hecho", t: "Hecho", d: "Terminado y funcionando" },
   { k: "archivado", t: "Archivado", d: "Pausado o descartado" },
 ];
@@ -24,7 +26,6 @@ const NOMBRE: Record<string, string> = Object.fromEntries(COLS.map((c) => [c.k, 
 const SIGUIENTE: Record<string, [string, string]> = {
   cola: ["en_curso", "Arrancar"], en_curso: ["hecho", "Hecho"], sin_movimiento: ["en_curso", "Retomar"], en_medicion: ["hecho", "Hecho"],
 };
-const RES: Record<string, [string, string]> = { cumplio: ["Cumplió", "verde"], parcial: ["Parcial", "ambar"], no_cumplio: ["No cumplió", "rojo"], sin_medicion: ["Sin medir", ""] };
 const corta = fechaCorta;
 const COLOR_AREA = ["#7fb2f0", "#4bd98a", "#c792ea", "#ffb942", "#5fd3d3", "#f78c6c", "#ef8590", "#a5d65a"];
 const colorArea = (id: number | null) => (id ? COLOR_AREA[(id - 1) % COLOR_AREA.length] : "var(--texto-4)");
@@ -37,8 +38,11 @@ export function Tablero({ proyectos, personas, admin, limite, enCurso, diasAviso
   const [arrastrando, setArrastrando] = useState<number | null>(null);
   const [sobre, setSobre] = useState<string | null>(null);
   const [mover, setMover] = useState<{ p: MiniProyecto; to: string } | null>(null);
-  const [retomar, setRetomar] = useState<Card | null>(null);
-  const [toast, setToast] = useState<{ t: string; d?: string; tono: string } | null>(null);
+  const [completar, setCompletar] = useState<{ id: number; title: string; to: string } | null>(null);
+  const [toast, setToast] = useState<{ t: string; d?: string; tono: string; accion?: { id: number; title: string; to: string } } | null>(null);
+  const [, start] = useTransition();
+  const router = useRouter();
+  const pausa = useRef(false);
   const [panel, setPanel] = useState<number | null>(abrir ?? null);
   const [version, setVersion] = useState(0);
   // Mientras se confirma un movimiento, la tarjeta ya se ve en la columna de destino
@@ -81,7 +85,11 @@ export function Tablero({ proyectos, personas, admin, limite, enCurso, diasAviso
 
   // Cuando llegan los datos nuevos del servidor, se suelta el estado optimista
   useEffect(() => { setOptimista(null); setVersion((v) => v + 1); }, [proyectos]);
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 3800); return () => clearTimeout(t); }, [toast]);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setInterval(() => { if (!pausa.current) { setToast(null); } }, toast.accion ? 6500 : 4000);
+    return () => clearInterval(t);
+  }, [toast]);
 
   // El panel abierto queda en la URL (?ver=ID) para poder compartirlo o volver
   useEffect(() => {
@@ -90,13 +98,28 @@ export function Tablero({ proyectos, personas, admin, limite, enCurso, diasAviso
     window.history.replaceState(window.history.state, "", u.toString());
   }, [panel]);
 
+  /** Mover: es instantáneo; el cuadro solo aparece si falta algo obligatorio (titular y fecha para arrancar, motivo para archivar) */
   const pedirMovimiento = (card: Card | MiniProyecto, desde: string, to: string) => {
     if (desde === to) return;
     if (to === "sin_movimiento") { setToast({ t: "Sin movimiento se llena sola", d: `Caen acá los proyectos en curso con ${diasAviso} días o más sin novedades y sin un paso con fecha por delante.`, tono: "ambar" }); return; }
     confirmado.current = false;
     setOptimista({ id: card.id, col: to });
-    if (desde === "sin_movimiento" && to === "en_curso") { setRetomar(card as Card); return; }
-    setMover({ p: card, to });
+    const falta = to === "archivado" || (to === "en_curso" && desde !== "sin_movimiento" && (!card.owner_id || !card.due_date));
+    if (falta) { setMover({ p: card, to }); return; }
+    const fd = new FormData();
+    fd.set("id", String(card.id)); fd.set("to", to === "sin_movimiento" ? "en_curso" : to);
+    start(async () => {
+      const r = desde === "sin_movimiento" && to === "en_curso" ? await retomarAction(fd) : await moverAction(fd);
+      if (!r.ok) { setMover({ p: card, to }); return; } // el servidor pidió algo más: se completa en el cuadro
+      confirmado.current = true;
+      setToast({
+        t: desde === "sin_movimiento" ? "Se retomó" : `Pasó a «${NOMBRE[to] ?? to}»`,
+        d: r.avisos?.length ? `${card.title}. ${r.avisos.join(" ")}` : card.title,
+        tono: r.avisos?.length ? "ambar" : "verde",
+        accion: { id: card.id, title: card.title, to },
+      });
+      router.refresh();
+    });
   };
   const soltar = (to: string) => {
     const card = proyectos.find((p) => p.id === tomado.current);
@@ -106,7 +129,7 @@ export function Tablero({ proyectos, personas, admin, limite, enCurso, diasAviso
   };
   const cerrarVentana = () => {
     if (!confirmado.current) setOptimista(null); // canceló: vuelve a su lugar con la misma animación
-    setMover(null); setRetomar(null);
+    setMover(null);
   };
   const listo = (to: string, titulo: string) => (aviso?: string) => {
     confirmado.current = true;
@@ -147,42 +170,43 @@ export function Tablero({ proyectos, personas, admin, limite, enCurso, diasAviso
                       onDragStart={admin ? (e) => { tomado.current = p.id; setArrastrando(p.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(p.id)); } : undefined}
                       onDragEnd={() => { setArrastrando(null); setSobre(null); }}
                       style={{ ["--area" as string]: colorArea(p.areaId), ["--i" as string]: orden++ }}
-                      className={`tarjeta mini${primera.current ? " entra" : ""}${arrastrando === p.id ? " levantada" : ""}${p.nivel === "critico" && p.inactivo ? " critica" : ""}${panel === p.id ? " abierta" : ""}${optimista?.id === p.id ? " pendiente" : ""}`}>
-                      <div className="mini-cab">
-                        {admin && <span className="mini-asa" aria-hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg></span>}
-                        <div style={{ minWidth: 0 }}>
-                          {p.area && <div className="mini-area"><i />{p.area}</div>}
-                          <div className="mini-t">{p.title}</div>
-                        </div>
+                      className={`tarjeta t${primera.current ? " entra" : ""}${arrastrando === p.id ? " levantada" : ""}${p.nivel === "critico" && p.inactivo ? " critica" : ""}${panel === p.id ? " abierta" : ""}${optimista?.id === p.id ? " pendiente" : ""}`}>
+                      <div className="t-cab">
+                        {p.area && <span className="t-area"><i />{p.area}</span>}
+                        {admin && <span className="t-asa" aria-hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg></span>}
                       </div>
-                      {p.inactivo && col === "sin_movimiento" && <div className={`mini-alerta ${p.nivel === "critico" ? "rojo" : "ambar"}`}>{p.dias} días sin novedades</div>}
+                      <div className="t-titulo">{p.title}</div>
                       {p.status === "en_curso" && (
-                        <div className="mini-bloque">
-                          <div className="mini-etq">Próximo paso</div>
-                          <div className="mini-paso">{p.next_step ?? <span className="tenue">Sin definir</span>}</div>
-                          {(p.pasoDe || p.next_step_due) && (
-                            <div className="mini-meta">
-                              {p.pasoDe && <span title="Quién hace el paso">→ {p.pasoDe}</span>}
-                              {p.next_step_due && (() => { const d = diasHasta(p.next_step_due!, hoy); return <span className={tono(d)} title="Fecha del paso">{d < 0 ? "Venció" : "Para el"} {corta(p.next_step_due!)} · {relativo(d)}</span>; })()}
-                            </div>
-                          )}
+                        <div className="t-paso">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="t-paso-t">{p.next_step ?? <span className="tenue">Sin próximo paso</span>}</div>
+                            {(p.pasoDe || p.next_step_due) && (
+                              <div className="t-paso-m">
+                                {[p.pasoDe, p.next_step_due && (() => { const d = diasHasta(p.next_step_due!, hoy); return d < 0 ? `venció ${corta(p.next_step_due!).slice(0, 5)}` : d === 0 ? "hoy" : d === 1 ? "mañana" : `para el ${corta(p.next_step_due!).slice(0, 5)}`; })()].filter(Boolean).map((x, i) => (
+                                  <span key={i} className={i === (p.pasoDe ? 1 : 0) && p.next_step_due ? tono(diasHasta(p.next_step_due, hoy)) : ""}>{x}</span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       )}
-                      {(p.status === "en_curso" || p.status === "cola") && p.due_date && (() => {
-                        const d = diasHasta(p.due_date!, hoy);
-                        return (
-                          <div className={`mini-entrega ${p.status === "en_curso" ? (d < 0 ? "rojo" : d <= 3 ? "ambar" : "verde") : ""}`} title="Fecha de entrega del proyecto">
-                            <span>Entrega</span><b>{corta(p.due_date!)}</b><em>{d < 0 ? `${-d} ${-d === 1 ? "día" : "días"} tarde` : d === 0 ? "hoy" : `faltan ${d} ${d === 1 ? "día" : "días"}`}</em>
-                          </div>
-                        );
-                      })()}
-                      {p.status === "en_medicion" && p.review_date && <div className="mini-entrega azul"><span>Revisar</span><b>{corta(p.review_date)}</b><em>{relativo(diasHasta(p.review_date, hoy))}</em></div>}
-                      {p.status === "hecho" && p.resultado && <div className="mini-chips"><span className={`chip chico ${RES[p.resultado]?.[1] ?? ""}`}>{RES[p.resultado]?.[0]}</span></div>}
-                      <div className="mini-pie">
-                        <span className="mini-quien" title="Titular del proyecto"><b>{(p.owner ?? "?").charAt(0)}</b>{p.owner ?? "Sin titular"}</span>
+                      {p.status === "hecho" && p.actual_result && <div className="t-lectura">{p.actual_result}</div>}
+                      <div className="t-pie">
+                        <span className="t-quien" title="Titular del proyecto"><b>{(p.owner ?? "?").charAt(0)}</b>{p.owner ?? "Sin titular"}</span>
+                        <span className="t-meta">
+                          {p.inactivo && col === "sin_movimiento" && <span className={p.nivel === "critico" ? "rojo" : "ambar"}>{p.dias} días quieto</span>}
+                          {!(p.inactivo && col === "sin_movimiento") && (p.status === "en_curso" || p.status === "cola") && p.due_date && (() => {
+                            const d = diasHasta(p.due_date!, hoy);
+                            const t = p.status === "en_curso" ? (d < 0 ? "rojo" : d <= 3 ? "ambar" : "") : "";
+                            return <span className={t} title={`Entrega del proyecto: ${corta(p.due_date!)}`}>{d < 0 ? `Entrega: ${-d} ${-d === 1 ? "día" : "días"} tarde` : d === 0 ? "Entrega hoy" : `Entrega ${corta(p.due_date!).slice(0, 5)}`}</span>;
+                          })()}
+                          {p.status === "en_medicion" && p.review_date && <span title="Fin del rodaje">Rodaje hasta {corta(p.review_date).slice(0, 5)}</span>}
+                          {p.status === "hecho" && p.metrics_url && <span>panel ↗</span>}
+                        </span>
                         {admin && sig && (
-                          <button type="button" className="mini-sig" draggable={false}
-                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); pedirMovimiento(p, col, sig[0]); }}>{sig[1]} <span aria-hidden>→</span></button>
+                          <button type="button" className="t-sig" draggable={false}
+                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); pedirMovimiento(p, col, sig[0]); }}>{sig[1]} →</button>
                         )}
                       </div>
                     </Link>
@@ -193,7 +217,6 @@ export function Tablero({ proyectos, personas, admin, limite, enCurso, diasAviso
           );
         })}
       </div>
-      <p className="sec" style={{ marginTop: 10 }}>{admin ? "Tocá una tarjeta para ver el detalle. Arrastrala a otra columna cuando avanza." : "Tocá una tarjeta para ver el detalle. Solo Tomás puede mover proyectos."}</p>
 
       {panel && montado && (
         <PanelLateral id={panel} hoy={hoy} admin={admin} personas={personas} version={version}
@@ -201,11 +224,17 @@ export function Tablero({ proyectos, personas, admin, limite, enCurso, diasAviso
           onMover={(p, to) => pedirMovimiento(p, p.status, to)} />
       )}
       {mover && <VentanaMover p={mover.p} to={mover.to} personas={personas} onClose={cerrarVentana} onDone={listo(mover.to, mover.p.title)} />}
-      {retomar && <VentanaRetomar p={retomar} dias={retomar.dias} onClose={cerrarVentana} onDone={listo("en_curso", retomar.title)} />}
+      {completar && <VentanaCompletar {...completar} onClose={() => setCompletar(null)} />}
       {toast && (
-        <div className={`toast ${toast.tono}`} role="status" onClick={() => setToast(null)}>
+        <div className={`toast ${toast.tono}`} role="status" onMouseEnter={() => { pausa.current = true; }} onMouseLeave={() => { pausa.current = false; }}>
           <span className="toast-i">{toast.tono === "verde" ? "✓" : "!"}</span>
-          <div><b>{toast.t}</b>{toast.d && <div>{toast.d}</div>}</div>
+          <div style={{ minWidth: 0 }}><b>{toast.t}</b>{toast.d && <div>{toast.d}</div>}</div>
+          {admin && toast.accion && toast.accion.to !== "archivado" && (
+            <button type="button" className="toast-btn" onClick={() => { setCompletar(toast.accion!); setToast(null); pausa.current = false; }}>
+              {toast.accion.to === "hecho" ? "Primera lectura" : "Agregar nota"}
+            </button>
+          )}
+          <button type="button" className="toast-x" aria-label="Cerrar" onClick={() => { setToast(null); pausa.current = false; }}>×</button>
         </div>
       )}
     </>

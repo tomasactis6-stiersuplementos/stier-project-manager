@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { moverAction, actualizarAction, retomarAction } from "./actions";
+import { moverAction, actualizarAction, retomarAction, completarAction } from "./actions";
 import { Fecha } from "../fecha";
 
 export type MiniProyecto = {
@@ -13,20 +13,20 @@ export type MiniProyecto = {
 };
 export type MiniPersona = { id: number; name: string; role_label: string | null; active: boolean };
 
-const ESTADO: Record<string, string> = { cola: "En cola", en_curso: "En curso", en_medicion: "En medición", hecho: "Hecho", archivado: "Archivado" };
-const TITULO: Record<string, string> = { cola: "Mandar a la cola", en_curso: "Pasar a en curso", en_medicion: "Pasar a medición", hecho: "Marcar hecho", archivado: "Archivar" };
+const ESTADO: Record<string, string> = { cola: "En cola", en_curso: "En curso", en_medicion: "Rodaje", hecho: "Hecho", archivado: "Archivado" };
+const TITULO: Record<string, string> = { cola: "Mandar a la cola", en_curso: "Pasar a en curso", en_medicion: "Pasar a rodaje", hecho: "Marcar hecho", archivado: "Archivar" };
 const AYUDA: Record<string, string> = {
   cola: "Vuelve a esperar turno.",
   en_curso: "Arranca. Necesita un titular y una fecha para el proyecto.",
-  en_medicion: "Ya está hecho y queda en observación. Anotá qué vas a mirar, si lo sabés.",
-  hecho: "Se termina. Si no se puede medir, dejá el resultado vacío: queda como entregado sin medir.",
+  en_medicion: "Ya se entregó. Se sigue de cerca unas semanas hasta que quede andando solo.",
+  hecho: "Se termina. Si querés, anotá una primera lectura de cómo anda.",
   archivado: "Se pausa o se descarta. El motivo queda en el historial.",
 };
 const MOTIVO: Record<string, string> = {
   cola: "Por qué vuelve a la cola",
   en_curso: "Qué cambió o con qué arranca",
   en_medicion: "Qué se entregó",
-  hecho: "Qué se logró",
+  hecho: "Nota",
   archivado: "Motivo (obligatorio)",
 };
 
@@ -91,23 +91,13 @@ export function VentanaMover({ p, to, personas, onClose, onDone }: { p: MiniProy
           </>
         )}
         {to === "en_medicion" && (
-          <div className="fila-campos">
-            <label className="campo ancho">Qué vas a mirar<input name="metric" defaultValue={p.metric ?? ""} placeholder="Ej.: recontactos por semana" /></label>
-            <label className="campo">Revisar el<Fecha name="review_date" defaultValue={p.review_date ?? ""} /></label>
-          </div>
+          <label className="campo">Fin del rodaje<Fecha name="review_date" defaultValue={p.review_date ?? ""} /></label>
         )}
         {to === "hecho" && (
-          <div className="fila-campos">
-            <label className="campo ancho">Resultado<input name="actual_result" defaultValue={p.actual_result ?? ""} placeholder="Opcional. Ej.: 40 recontactos por semana" /></label>
-            <label className="campo">¿Cómo salió?
-              <select name="result_outcome" defaultValue="">
-                <option value="">Sin medir</option>
-                <option value="cumplio">Cumplió</option>
-                <option value="parcial">Parcial</option>
-                <option value="no_cumplio">No cumplió</option>
-              </select>
-            </label>
-          </div>
+          <>
+            <label className="campo ancho">Primera lectura<input name="actual_result" defaultValue={p.actual_result ?? ""} placeholder="Opcional. Ej.: funciona y Juan lo usa todos los días" /></label>
+            <label className="campo ancho">Link al panel de métricas<input name="metrics_url" placeholder="Opcional" inputMode="url" /></label>
+          </>
         )}
         <div className="acciones">
           <button className="boton primario" disabled={pend}>{pend ? "Guardando…" : TITULO[to]}</button>
@@ -217,5 +207,39 @@ export function BotonActualizar({ p, personas }: { p: MiniProyecto; personas: Mi
         </Ventana>
       )}
     </>
+  );
+}
+
+/** Después de un movimiento rápido: nota opcional y, si se terminó, primera lectura y link al panel */
+export function VentanaCompletar({ id, title, to, onClose }: { id: number; title: string; to: string; onClose: () => void }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [pend, start] = useTransition();
+  const hecho = to === "hecho";
+  const enviar = (fd: FormData) => start(async () => {
+    const r = await completarAction(fd);
+    if (!r.ok) { setError(r.mensaje ?? "No se pudo guardar."); return; }
+    onClose();
+    router.refresh();
+  });
+  return (
+    <Ventana titulo={hecho ? "Primera lectura" : "Agregar una nota"} sub={<><b style={{ color: "var(--texto-2)" }}>{title}</b> · pasó a {ESTADO[to] ?? to}.</>} onClose={onClose}>
+      <form action={enviar} className="pila">
+        <input type="hidden" name="id" value={id} />
+        {error && <div className="aviso rojo" style={{ margin: 0 }}>{error}</div>}
+        {hecho ? (
+          <>
+            <label className="campo ancho">¿Cómo anda?<input name="actual_result" autoFocus placeholder="Ej.: funciona y Juan lo usa todos los días" /></label>
+            <label className="campo ancho">Link al panel de métricas<input name="metrics_url" placeholder="Opcional" inputMode="url" /></label>
+          </>
+        ) : (
+          <label className="campo ancho">Nota<textarea name="nota" rows={3} autoFocus placeholder="Qué cambió o por qué se movió" /></label>
+        )}
+        <div className="acciones">
+          <button className="boton primario" disabled={pend}>{pend ? "Guardando…" : "Guardar"}</button>
+          <button type="button" className="boton" onClick={onClose}>Ahora no</button>
+        </div>
+      </form>
+    </Ventana>
   );
 }

@@ -99,3 +99,11 @@ INSERT INTO areas(name)
 -- Fecha comprometida del proyecto y responsable del próximo paso (puede ser otra persona que el titular)
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS due_date DATE;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS next_step_owner INT REFERENCES people(id);
+
+-- Resultados (dic 2026): este sistema mide ejecución. Se anota el resultado esperado al arrancar y, al cerrar,
+-- una primera lectura en texto (actual_result) con link opcional al panel de métricas del proyecto.
+-- "En medición" se muestra como "Rodaje" (el valor guardado sigue siendo en_medicion).
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS expected_result TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS metrics_url TEXT;
+UPDATE projects SET expected_result = trim(both ' ' from concat_ws(' ', metric, CASE WHEN target IS NOT NULL THEN '→ ' || target END))
+  WHERE expected_result IS NULL AND (metric IS NOT NULL OR target IS NOT NULL);

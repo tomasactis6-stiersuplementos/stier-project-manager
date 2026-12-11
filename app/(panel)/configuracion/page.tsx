@@ -27,7 +27,7 @@ export default async function Config({ searchParams }: { searchParams: Promise<{
 
       <div className="dos-col">
         <form action={saveSettingsAction} className="pila">
-          <Tarjeta titulo="Límite de trabajo en curso" sub="Cuántos proyectos pueden estar activos o frenados a la vez. Los que están en medición no cuentan. Si se llega al límite, para activar uno hay que pausar otro." linea
+          <Tarjeta titulo="Límite de trabajo en curso" sub="Cuántos proyectos pueden estar activos o frenados a la vez. Los que están en rodaje no cuentan. Si se llega al límite, para activar uno hay que pausar otro." linea
             extra={sp.guardado ? <span className="chip chico verde">Guardado</span> : undefined}>
             <Campo etq="Máximo en curso"><input type="number" name="wip_limit" min={1} max={30} defaultValue={s.wip_limit} style={{ width: 120 }} /></Campo>
           </Tarjeta>

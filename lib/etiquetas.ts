@@ -17,7 +17,7 @@ export type EstadoIdea = (typeof ESTADOS_IDEA)[number];
 export const ESTADO_LABEL: Record<Estado, [string, string]> = {
   cola: ["En cola", ""],
   en_curso: ["En curso", "verde"],
-  en_medicion: ["En medición", "azul"],
+  en_medicion: ["Rodaje", "azul"],
   hecho: ["Hecho", ""],
   archivado: ["Archivado", ""],
 };
@@ -50,7 +50,7 @@ export const IDEA_LABEL: Record<EstadoIdea, [string, string]> = {
 export const ACCION_LABEL: Record<Estado, string> = {
   cola: "Mandar a la cola",
   en_curso: "Pasar a en curso",
-  en_medicion: "Pasar a medición",
+  en_medicion: "Pasar a rodaje",
   hecho: "Marcar hecho",
   archivado: "Archivar",
 };

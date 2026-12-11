@@ -10,10 +10,9 @@ import { fechaCorta, diasHasta, relativo, hace } from "../ui";
 type Detalle = NonNullable<Awaited<ReturnType<typeof detalleAction>>>;
 
 export const ESTADOS_PANEL: { k: string; t: string }[] = [
-  { k: "cola", t: "Cola" }, { k: "en_curso", t: "En curso" }, { k: "en_medicion", t: "En medición" }, { k: "hecho", t: "Hecho" }, { k: "archivado", t: "Archivado" },
+  { k: "cola", t: "Cola" }, { k: "en_curso", t: "En curso" }, { k: "en_medicion", t: "Rodaje" }, { k: "hecho", t: "Hecho" }, { k: "archivado", t: "Archivado" },
 ];
 const TIPO_LOG: Record<string, [string, string]> = { avance: ["Avance", "verde"], empuje: ["Empuje", "rojo"], decision: ["Movimiento", "azul"], freno: ["Freno", "ambar"], nota: ["Nota", "gris"] };
-const RES: Record<string, string> = { cumplio: "Cumplió", parcial: "Parcial", no_cumplio: "No cumplió", sin_medicion: "Entregado sin medir" };
 
 export function PanelLateral({ id, hoy, admin, personas, version, onClose, onMover }: {
   id: number; hoy: string; admin: boolean; personas: MiniPersona[]; version: number;
@@ -90,8 +89,9 @@ export function PanelLateral({ id, hoy, admin, personas, version, onClose, onMov
                 <dt>Entrega</dt><dd>{p.due_date ? <>{fechaCorta(p.due_date)} <span className={`sec${p.fuera_de_fecha ? " vencida" : ""}`}>· {relativo(diasHasta(p.due_date, hoy))}</span></> : <span className="tenue">Sin fecha</span>}</dd>
                 {p.area_name && <><dt>Área</dt><dd>{p.area_name}</dd></>}
                 {p.definition_of_done && <><dt>Terminado es</dt><dd>{p.definition_of_done}</dd></>}
-                {p.metric && <><dt>Qué se mira</dt><dd>{p.metric}{p.review_date && <span className="sec"> · revisar el {fechaCorta(p.review_date)}</span>}</dd></>}
-                {p.status === "hecho" && <><dt>Resultado</dt><dd>{p.actual_result ?? RES[p.result_outcome ?? ""] ?? "—"}</dd></>}
+                <dt>Resultado esperado</dt><dd>{p.expected_result ?? <span className="tenue">Sin definir</span>}</dd>
+                {(p.status === "en_medicion" || p.status === "hecho") && <><dt>Primera lectura</dt><dd>{p.actual_result ?? <span className="tenue">{p.status === "en_medicion" ? `En rodaje${p.review_date ? ` hasta el ${fechaCorta(p.review_date)}` : ""}` : "Sin cargar"}</span>}</dd></>}
+                {p.metrics_url && <><dt>Métricas</dt><dd><a href={p.metrics_url} target="_blank" rel="noreferrer" className="enlace">Abrir panel ↗</a></dd></>}
                 {p.idea_title && <><dt>Vino de la idea</dt><dd>{p.idea_title}</dd></>}
               </dl>
               {p.description && <p className="hoja-desc">{p.description}</p>}

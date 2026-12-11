@@ -28,6 +28,7 @@ export function FormProyecto({ p, personas, areas, error }: { p?: Proyecto; pers
             </Campo>
             <Campo etq="Impacto en plata"><select name="money_impact" defaultValue={p?.money_impact ?? "medio"}>{IMPACTOS.map((k) => <option key={k} value={k}>{IMPACTO_LABEL[k]}</option>)}</select></Campo>
           </div>
+          <Campo etq="Resultado esperado" ayuda="Opcional. Qué tiene que pasar para decir que salió bien. No hace falta un número." ancho><textarea name="expected_result" defaultValue={p?.expected_result ?? ""} rows={2} placeholder="Ej.: que los carritos abandonados se recontacten solos todos los días" /></Campo>
           <Campo etq="Fecha del proyecto" ayuda="Cuándo tiene que estar terminado. Hace falta para pasarlo a en curso."><Fecha name="due_date" defaultValue={p?.due_date ?? ""} /></Campo>
           <div className="fila-campos">
             <Campo etq="Próximo paso" ancho><input name="next_step" defaultValue={p?.next_step ?? ""} placeholder="Una acción concreta" /></Campo>
@@ -36,18 +37,6 @@ export function FormProyecto({ p, personas, areas, error }: { p?: Proyecto; pers
           </div>
         </div>
       </Tarjeta>
-      <details className="tarjeta opcional" open={Boolean(p?.metric || p?.baseline || p?.target)}>
-        <summary>Si se puede medir <span className="sec">(opcional)</span></summary>
-        <div className="pila" style={{ padding: "0 18px 18px" }}>
-          <p className="sec" style={{ margin: 0 }}>Completalo solo si hay algo para comparar. Si hoy el dato no existe (por ejemplo, recontactos cuando todavía no se recontacta), poné "0" como punto de partida o dejalo vacío.</p>
-          <Campo etq="Qué vas a mirar" ancho><input name="metric" defaultValue={p?.metric ?? ""} placeholder="Ej.: recontactos por semana" /></Campo>
-          <div className="fila-campos">
-            <Campo etq="Cómo está hoy"><input name="baseline" defaultValue={p?.baseline ?? ""} style={{ width: 160 }} /></Campo>
-            <Campo etq="A dónde querés llegar"><input name="target" defaultValue={p?.target ?? ""} style={{ width: 160 }} /></Campo>
-            <Campo etq="Revisar el"><Fecha name="review_date" defaultValue={p?.review_date ?? ""} /></Campo>
-          </div>
-        </div>
-      </details>
       <div className="acciones">
         <button className="boton primario">{p ? "Guardar cambios" : "Crear en la cola"}</button>
         <Link className="boton" href={p ? `/proyectos/${p.id}` : "/proyectos"}>Cancelar</Link>

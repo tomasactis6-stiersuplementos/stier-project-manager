@@ -10,7 +10,7 @@ import { ordenGravedad, ordenEmpujar, pasoHoyOVencido, hoyYmd } from "../../../l
 import { fmtLocal } from "../../../lib/time";
 import { LOG_LABEL, lbl } from "../../../lib/etiquetas";
 import { Vacio, Icono, hace, fechaCorta } from "../ui";
-import { Salud, Impacto, FechaPaso, Celda, ChipEstado, ChipResultado, Paso } from "../piezas";
+import { Salud, FechaPaso, Celda, ChipEstado, Paso } from "../piezas";
 import { SelectorPeriodo } from "../selector";
 import { Tablero } from "./tablero";
 import { BotonActualizar } from "./ventanas";
@@ -27,7 +27,7 @@ const FILTROS: Filtro[] = [
   { k: "curso", t: "En curso", f: curso },
   { k: "quietos", t: "Sin movimiento", f: (p) => p.inactivo },
   { k: "vencidos", t: "Vencidos", f: (p) => p.vencido || p.fuera_de_fecha },
-  { k: "medicion", t: "En medición", f: (p) => p.status === "en_medicion" },
+  { k: "medicion", t: "Rodaje", f: (p) => p.status === "en_medicion" },
   { k: "cola", t: "Cola", f: (p) => p.status === "cola" },
   { k: "hechos", t: "Hechos", f: (p) => p.status === "hecho" },
   { k: "archivados", t: "Archivados", f: (p) => p.status === "archivado" },
@@ -39,7 +39,7 @@ const VACIOS: Record<string, [string, string]> = {
   curso: ["Nada en curso", "Pasá un proyecto de la cola a en curso para empezar a seguirlo."],
   quietos: ["Todo se está moviendo", "Acá caen solos los proyectos en curso que llevan varios días sin novedades y no tienen un paso con fecha por delante."],
   vencidos: ["Nada vencido", "Todos los pasos y fechas de proyecto están al día."],
-  medicion: ["Nada en medición", "Lo que está hecho pero querés observar un tiempo queda acá."],
+  medicion: ["Nada en rodaje", "Lo recién entregado que se sigue de cerca unas semanas queda acá."],
   cola: ["La cola está vacía", "Las ideas que conviertas y los proyectos nuevos esperan acá."],
   hechos: ["Todavía no se terminó ninguno", "Al marcar un proyecto como hecho podés anotar qué se logró, o dejarlo como entregado sin medir."],
   archivados: ["Nada archivado", "Lo que se pause o descarte queda acá con su motivo."],
@@ -181,7 +181,7 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
           proyectos={rows.map((p) => ({
             ...mini(p), owner: p.owner_name, pasoDe: p.next_step_owner && p.next_step_owner !== p.owner_id ? p.next_step_owner_name : null,
             impacto: p.money_impact, nivel: p.nivel, inactivo: p.inactivo, vencido: p.vencido, fueraDeFecha: p.fuera_de_fecha,
-            dias: p.dias_sin_tocar, resultado: p.result_outcome, area: p.area_name, areaId: p.area_id,
+            dias: p.dias_sin_tocar, resultado: p.result_outcome, area: p.area_name, areaId: p.area_id, metrics_url: p.metrics_url,
           }))} />
       ) : (
         <section className="tarjeta" style={{ padding: 0 }}>
@@ -194,10 +194,10 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
                     const h = `/proyectos/${p.id}`;
                     return (
                       <tr key={p.id} className="clic">
-                        <Celda href={h} className="envuelve"><b>{p.title}</b><div className="sec"><Impacto v={p.money_impact} /></div></Celda>
+                        <Celda href={h} className="envuelve"><b>{p.title}</b></Celda>
                         <Celda href={h}>{p.area_name ? <span className="chip chico area">{p.area_name}</span> : <span className="tenue">—</span>}</Celda>
                         <Celda href={h}>{p.owner_name ?? <span className="tenue">Sin titular</span>}</Celda>
-                        <Celda href={h}>{curso(p) ? <Salud p={p} /> : p.status === "hecho" ? <span style={{ display: "inline-flex", gap: 6 }}><ChipEstado s={p.status} /><ChipResultado r={p.result_outcome} /></span> : <ChipEstado s={p.status} />}</Celda>
+                        <Celda href={h}>{curso(p) ? <Salud p={p} /> : <ChipEstado s={p.status} />}</Celda>
                         <Celda href={h} className="envuelve paso">{curso(p) || p.status === "cola" ? <Paso p={p} /> : <span className="tenue">—</span>}</Celda>
                         <Celda href={h}>{curso(p) ? <FechaPaso p={p} /> : <span className="tenue">—</span>}</Celda>
                         <Celda href={h} className={p.fuera_de_fecha ? "vencida" : ""}>{p.due_date ? fechaCorta(p.due_date) : <span className="tenue">—</span>}</Celda>

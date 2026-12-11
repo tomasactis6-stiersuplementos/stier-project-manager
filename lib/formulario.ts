@@ -3,6 +3,8 @@ import { z } from "zod";
 import { ESTADOS, IMPACTOS, TIPOS_RESULTADO, RESULTADOS, TIPOS_LOG, ESTADOS_IDEA } from "./etiquetas";
 
 const texto = z.string().trim().max(4000).transform((s) => s || null).nullable();
+/** Link opcional; si no empieza con http se le agrega https:// */
+const url = z.string().trim().max(1000).transform((s) => (!s ? null : /^https?:\/\//i.test(s) ? s : `https://${s}`)).nullable();
 const id = z.coerce.number().int().positive();
 const idOpcional = z.union([z.literal(""), z.null(), id]).transform((v) => (v === "" || v === null ? null : v));
 const fecha = z.union([z.literal(""), z.null(), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).transform((v) => v || null);
@@ -18,7 +20,7 @@ function presentes(fd: FormData, shape: Record<string, z.ZodTypeAny>) {
 export const esquemaProyecto = {
   title: texto, description: texto, owner_id: idOpcional, money_impact: opcional(IMPACTOS), definition_of_done: texto,
   next_step: texto, next_step_due: fecha, result_type: opcional(TIPOS_RESULTADO), metric: texto, baseline: texto, target: texto, review_date: fecha,
-  area_id: idOpcional, due_date: fecha, next_step_owner: idOpcional,
+  area_id: idOpcional, due_date: fecha, next_step_owner: idOpcional, expected_result: texto, metrics_url: url,
 };
 export function leerProyecto(fd: FormData) {
   return z.object(esquemaProyecto).partial().parse(presentes(fd, esquemaProyecto));
@@ -26,7 +28,7 @@ export function leerProyecto(fd: FormData) {
 
 const esquemaMover = {
   nota: texto, owner_id: idOpcional, due_date: fecha, next_step: texto, next_step_due: fecha, next_step_owner: idOpcional, metric: texto, review_date: fecha,
-  actual_result: texto, result_outcome: opcional(RESULTADOS),
+  actual_result: texto, result_outcome: opcional(RESULTADOS), metrics_url: url,
 };
 export function leerMovimiento(fd: FormData) {
   return {

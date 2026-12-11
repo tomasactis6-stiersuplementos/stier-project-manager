@@ -32,7 +32,7 @@ export function HechoSemana({ movs, proyectos, tz, desde, hasta }: { movs: Movim
       const c = leerCambio(m.body);
       if (!c) continue;
       const it = { ...base(m), texto: c.nota };
-      if (c.hasta === "Hecho" || c.hasta === "En medición") { if (!entregados.has(m.project_id)) entregados.set(m.project_id, it); }
+      if (c.hasta === "Hecho" || c.hasta === "En medición" || c.hasta === "Rodaje") { if (!entregados.has(m.project_id)) entregados.set(m.project_id, it); }
       else if (c.hasta === "En curso") { const dest = c.desde === "Sin movimiento" ? retomados : arrancaron; if (!dest.has(m.project_id)) dest.set(m.project_id, it); }
       else if (c.hasta === "Archivado") { if (!archivados.has(m.project_id)) archivados.set(m.project_id, it); }
     } else if (m.type === "avance" || m.type === "empuje") {
@@ -58,7 +58,7 @@ export function HechoSemana({ movs, proyectos, tz, desde, hasta }: { movs: Movim
   return (
     <section className="tarjeta">
       <div className="tarjeta-cab" style={{ paddingBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
-        <h2 style={{ fontSize: 27 }}>¿Qué se hizo esta semana? <span style={{ fontSize: 15, fontWeight: 400, color: "var(--texto-2)" }}>{fechaDia(desde)} a {fechaDia(hasta)}</span></h2>
+        <h2 className="h-sec">¿Qué se hizo esta semana? <span style={{ fontSize: 15, fontWeight: 400, color: "var(--texto-2)" }}>{fechaDia(desde)} a {fechaDia(hasta)}</span></h2>
         <Link href="/proyectos?v=movimientos&m=todo&p=7d" style={{ color: "var(--rojo-vivo)", fontSize: 14.5, fontWeight: 500 }}>Ver el detalle</Link>
       </div>
       <div style={{ padding: "0 18px 18px" }}>

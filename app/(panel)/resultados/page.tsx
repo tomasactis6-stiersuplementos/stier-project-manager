@@ -5,8 +5,8 @@ import { listarProyectos } from "../../../lib/proyectos";
 import { getSettings } from "../../../lib/settings";
 import { resolvePeriodo, GRAN_POR } from "../../../lib/periodos";
 import { IMPACTO_LABEL, lbl } from "../../../lib/etiquetas";
-import { Tarjeta, Kpis, Barras, BarrasH, Numeros, Vacio, tip, cambio, cambioPts, pct, n, fechaCorta } from "../ui";
-import { ChipEstado, ChipResultado } from "../piezas";
+import { Tarjeta, Kpis, Barras, BarrasH, Numeros, Vacio, tip, cambio, cambioPts, pct, n } from "../ui";
+import { ChipEstado } from "../piezas";
 import { SelectorPeriodo } from "../selector";
 
 export const dynamic = "force-dynamic";
@@ -28,14 +28,17 @@ export default async function Resultados({ searchParams }: { searchParams: Promi
   const extra: Record<string, string> = { ...(sp.g ? { g: per.gran } : {}), ...(ejemplo ? { ejemplo: "1" } : {}) };
   const hrefEjemplo = "/resultados?" + new URLSearchParams({ ...base, ...(sp.g ? { g: per.gran } : {}), ...(ejemplo ? {} : { ejemplo: "1" }) }).toString();
 
-  // Tabla: en medición y cerrados del período, con esperado contra real
-  const tabla = ejemplo ? TABLA_EJEMPLO : (await listarProyectos())
+  // Tabla: en rodaje y terminados del período, con lo que se esperaba y la primera lectura
+  type Fila = { id: number; title: string; status: string; expected_result: string | null; actual_result: string | null; metrics_url: string | null; owner_name: string | null };
+  const tabla: Fila[] = ejemplo ? TABLA_EJEMPLO : (await listarProyectos())
     .filter((p) => p.status === "en_medicion" || (p.status === "hecho" && p.closed_at && new Date(p.closed_at) >= per.from && new Date(p.closed_at) < per.to))
     .sort((a, b) => (a.status === b.status ? 0 : a.status === "en_medicion" ? -1 : 1));
 
   const tips = r.serie.map((b) => tip(b.titulo, [["Terminados", n(b.cerrados), "var(--serie-1)"], ["Entregados", n(b.entregados)]]));
-  const o = r.outcomes;
-  const totalO = o.cumplio + o.parcial + o.no_cumplio + o.sin_medicion;
+  const o = r.puntualidad;
+  const totalO = o.a_tiempo + o.tarde + o.sin_fecha;
+  const conFecha = o.a_tiempo + o.tarde, conFechaPrev = rp.puntualidad.a_tiempo + rp.puntualidad.tarde;
+  const pctATiempo = conFecha ? o.a_tiempo / conFecha : null, pctATiempoPrev = conFechaPrev ? rp.puntualidad.a_tiempo / conFechaPrev : null;
   const maxImp = Math.max(1, ...r.porImpacto.map((x) => x.total));
 
   return (
@@ -57,12 +60,12 @@ export default async function Resultados({ searchParams }: { searchParams: Promi
       <Kpis ejemplo={ejemplo} items={[
         { etq: "Terminados", val: n(r.cerrados), extra: r.entregados ? `${r.entregados} entregados` : undefined, delta: { v: cambio(r.cerrados, rp.cerrados), vs } },
         { etq: "Tiempo hasta entregar", val: <>{dias(r.dias_entrega)}<small>días promedio</small></>, delta: { v: r.dias_entrega !== null && rp.dias_entrega !== null ? cambio(r.dias_entrega, rp.dias_entrega) : null, mejorBaja: true, vs } },
-        { etq: "Cumplió el objetivo", val: pct(r.pct_cumplio), extra: r.medidos ? `${r.cumplieron} de ${r.medidos} medidos` : "ninguno medido", delta: { v: cambioPts(r.pct_cumplio, rp.pct_cumplio), tipo: "puntos", vs } },
+        { etq: "Entregados a tiempo", val: pct(pctATiempo), extra: conFecha ? `${o.a_tiempo} de ${conFecha} con fecha` : "ninguno con fecha", delta: { v: cambioPts(pctATiempo, pctATiempoPrev), tipo: "puntos", vs } },
         { etq: "Empujes registrados", val: n(r.empujes), delta: { v: cambio(r.empujes, rp.empujes), vs } },
       ]} />
 
       <div className="col-ancha" style={{ marginTop: 16 }}>
-        <Tarjeta ejemplo={ejemplo} titulo={`Terminados ${GRAN_POR[per.gran]}`} sub="Proyectos que se terminaron, con o sin medición. Pasá el mouse para ver cada período.">
+        <Tarjeta ejemplo={ejemplo} titulo={`Terminados ${GRAN_POR[per.gran]}`} sub="Proyectos que se terminaron. Pasá el mouse para ver cada período.">
           {vacio ? <div className="hueco-graf">Sin proyectos terminados en el período.</div> : (
             <>
               <Barras datos={r.serie.map((b) => ({ x: b.label, y: b.cerrados }))} alto={250} tips={tips} mostrarValor formato={(v) => String(Math.round(v))} />
@@ -71,16 +74,15 @@ export default async function Resultados({ searchParams }: { searchParams: Promi
           )}
         </Tarjeta>
         <div className="pila">
-          <Tarjeta ejemplo={ejemplo} titulo="Cómo salieron" sub="Cómo salieron los terminados en el período. Los que no se midieron cuentan aparte, sin penalizar.">
-            {totalO === 0 ? <div className="hueco-graf">Cuando termines proyectos, acá vas a ver cuántos cumplieron lo que se esperaba.</div> : (
+          <Tarjeta ejemplo={ejemplo} titulo="¿Se entregó a tiempo?" sub="Entregas del período contra la fecha comprometida del proyecto.">
+            {totalO === 0 ? <div className="hueco-graf">Cuando entregues proyectos, acá vas a ver cuántos llegaron a la fecha.</div> : (
               <>
                 <BarrasH filas={[
-                  { etq: "Cumplió", v: o.cumplio, total: totalO, color: "var(--verde)", extra: pct(o.cumplio / totalO) },
-                  { etq: "Parcial", v: o.parcial, total: totalO, color: "var(--ambar)", extra: pct(o.parcial / totalO) },
-                  { etq: "No cumplió", v: o.no_cumplio, total: totalO, color: "var(--serie-1)", extra: pct(o.no_cumplio / totalO) },
-                  { etq: "Sin medir", v: o.sin_medicion, total: totalO, color: "var(--eje)" },
+                  { etq: "A tiempo", v: o.a_tiempo, total: totalO, color: "var(--verde)", extra: pct(o.a_tiempo / totalO) },
+                  { etq: "Fuera de fecha", v: o.tarde, total: totalO, color: "var(--serie-1)", extra: pct(o.tarde / totalO) },
+                  { etq: "Sin fecha", v: o.sin_fecha, total: totalO, color: "var(--eje)" },
                 ]} />
-                <Numeros cols={["Resultado", "Proyectos"]} filas={[["Cumplió", o.cumplio], ["Parcial", o.parcial], ["No cumplió", o.no_cumplio], ["Sin medir", o.sin_medicion]]} />
+                <Numeros cols={["Entrega", "Proyectos"]} filas={[["A tiempo", o.a_tiempo], ["Fuera de fecha", o.tarde], ["Sin fecha", o.sin_fecha]]} />
               </>
             )}
           </Tarjeta>
@@ -95,22 +97,20 @@ export default async function Resultados({ searchParams }: { searchParams: Promi
         </div>
       </div>
 
-      <Tarjeta ejemplo={ejemplo} titulo="Esperado contra real" sub="Proyectos en medición y terminados en el período." className="tabla-resultados" cuerpo={false}>
+      <Tarjeta ejemplo={ejemplo} titulo="Qué se esperaba y qué pasó" sub="Proyectos en rodaje y terminados en el período. Los números de cada proyecto se siguen en su propio panel." className="tabla-resultados" cuerpo={false}>
         <div style={{ padding: "12px 18px 18px" }}>
           <div className="tabla-marco">
-            {tabla.length === 0 ? <Vacio icono="grafico" titulo="Nada para comparar todavía">Cuando entregues un proyecto, acá vas a ver la línea base, el objetivo y lo que se logró.</Vacio> : (
+            {tabla.length === 0 ? <Vacio icono="grafico" titulo="Nada para mostrar todavía">Cuando entregues un proyecto, acá vas a ver lo que se esperaba y la primera lectura.</Vacio> : (
               <table>
-                <thead><tr><th>Proyecto</th><th>Métrica</th><th>Línea base</th><th>Objetivo</th><th>Real</th><th>Revisión</th><th>Resultado</th></tr></thead>
+                <thead><tr><th>Proyecto</th><th>Resultado esperado</th><th>Primera lectura</th><th>Panel</th><th>Estado</th></tr></thead>
                 <tbody>
                   {tabla.map((p, k) => (
                     <tr key={`${p.id}-${k}`} className={p.id ? "clic" : ""}>
-                      <td className="envuelve">{p.id ? <Link href={`/proyectos/${p.id}`}><b>{p.title}</b></Link> : <b>{p.title}</b>}</td>
-                      <td className="envuelve">{p.metric ?? "—"}</td>
-                      <td className={p.baseline ? "" : "tenue"}>{p.baseline ?? "Sin dato"}</td>
-                      <td>{p.target ?? "—"}</td>
-                      <td>{p.actual_result ?? <span className="tenue">—</span>}</td>
-                      <td className="tenue">{fechaCorta(p.review_date)}</td>
-                      <td>{p.status === "en_medicion" ? <ChipEstado s="en_medicion" /> : <ChipResultado r={p.result_outcome} />}</td>
+                      <td className="envuelve">{p.id ? <Link href={`/proyectos/${p.id}`}><b>{p.title}</b></Link> : <b>{p.title}</b>}{p.owner_name && <div className="sec">{p.owner_name}</div>}</td>
+                      <td className="envuelve">{p.expected_result ?? <span className="tenue">Sin definir</span>}</td>
+                      <td className="envuelve">{p.actual_result ?? <span className="tenue">{p.status === "en_medicion" ? "En rodaje" : "—"}</span>}</td>
+                      <td>{p.metrics_url ? <a href={p.metrics_url} target="_blank" rel="noreferrer" className="enlace">Abrir ↗</a> : <span className="tenue">—</span>}</td>
+                      <td><ChipEstado s={p.status as "hecho"} /></td>
                     </tr>
                   ))}
                 </tbody>

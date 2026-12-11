@@ -87,3 +87,19 @@ export async function detalleAction(id: number) {
     logs: logs.map((l) => ({ id: l.id, type: l.type, body: l.body, contacted_name: l.contacted_name, cuando: fmtLocal(l.created_at, s.timezone) })),
   };
 }
+
+/** Nota o primera lectura que se agrega desde el aviso después de mover una tarjeta */
+export async function completarAction(fd: FormData): Promise<{ ok: boolean; mensaje?: string }> {
+  const rol = await rolActual();
+  exigir(rol, "editar_proyecto");
+  const { completarMovimiento } = await import("../../../lib/proyectos");
+  const url = String(fd.get("metrics_url") ?? "").trim();
+  try {
+    await completarMovimiento(rol!, leerId(fd.get("id")), {
+      nota: String(fd.get("nota") ?? ""), actual_result: String(fd.get("actual_result") ?? ""),
+      metrics_url: url ? (/^https?:\/\//i.test(url) ? url : `https://${url}`) : null,
+    });
+  } catch (e) { return { ok: false, mensaje: mensajeError(e) }; }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
