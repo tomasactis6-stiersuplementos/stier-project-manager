@@ -13,7 +13,13 @@ export const SESSION_COOKIE = "stier_proy_session";
 /** Persona elegida en "¿Quién sos?" (autor de ideas y comentarios) */
 export const QUIEN_COOKIE = "stier_proy_quien";
 
-const secret = () => process.env.SESSION_SECRET || "dev-secret";
+/**
+ * Clave para firmar la cookie. Si no se define SESSION_SECRET, se deriva de las dos contraseñas:
+ * así alcanza con cargar dos variables, y cambiar una contraseña cierra todas las sesiones abiertas.
+ */
+const secret = () =>
+  process.env.SESSION_SECRET ||
+  (process.env.ADMIN_PASSWORD ? `stier-proyectos:${process.env.ADMIN_PASSWORD}:${process.env.VIEWER_PASSWORD ?? ""}` : "dev-secret");
 
 export async function makeSession(rol: Rol): Promise<string> {
   const exp = Date.now() + 14 * 24 * 3600_000;

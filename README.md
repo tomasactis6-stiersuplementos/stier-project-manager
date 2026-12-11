@@ -54,7 +54,7 @@ Tests: `npm test` · Tipos: `npm run typecheck`
 
 1. **Base de datos:** crear un Postgres en Neon o Supabase y copiar la URL de conexión (la "pooled", con `?sslmode=require`). Las tablas se crean solas la primera vez.
 2. **Repo:** subir esta carpeta a GitHub e importarla en Vercel.
-3. **Variables de entorno en Vercel** (ver `.env.example`): `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_PASSWORD`, `VIEWER_PASSWORD` y, si hace falta, `FRAME_ANCESTORS`.
+3. **Variables de entorno en Vercel** (ver `.env.example`): `DATABASE_URL`, `ADMIN_PASSWORD`, `VIEWER_PASSWORD` y, si hace falta, `FRAME_ANCESTORS`. `SESSION_SECRET` es opcional: si no está, la firma de la cookie se deriva de las contraseñas (cambiar una cierra todas las sesiones).
 4. **Personas:** entrar como admin y cargarlas en **Configuración**, o correr el seed una vez contra la base de producción (`DATABASE_URL=... npm run seed`) y después ajustar.
 
 ### Sumarlo al CRM (Chatwoot)
