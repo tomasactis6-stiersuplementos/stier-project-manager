@@ -169,7 +169,7 @@ export type DatosMover = {
   actual_result?: string | null; result_outcome?: string | null;
 };
 
-const ETQ = (s: Estado) => ESTADO_LABEL[s][0];
+const ETQ = (s: Estado) => ESTADO_LABEL[s]?.[0] ?? s;
 
 /**
  * Mueve un proyecto de estado. Se mueve libremente; solo se pide titular para pasar a en curso

@@ -75,3 +75,9 @@ CREATE TABLE IF NOT EXISTS idea_comments (
   body TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Migración al modelo simplificado (dic 2026): los estados viejos pasan a los nuevos. Idempotente.
+UPDATE projects SET status = 'en_curso' WHERE status IN ('activo', 'frenado');
+UPDATE projects SET status = 'hecho' WHERE status = 'cerrado';
+UPDATE projects SET status = 'archivado' WHERE status IN ('pausado', 'descartado');
+UPDATE projects SET blocker = NULL, blocker_with = NULL WHERE status <> 'en_curso' AND blocker IS NOT NULL;

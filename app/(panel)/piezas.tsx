@@ -7,12 +7,12 @@ import { ESTADO_LABEL, IMPACTO_LABEL, IDEA_LABEL, RESULTADO_LABEL, lbl, type Est
 import { Chip, fechaCorta } from "./ui";
 
 export function ChipEstado({ s, chico = true }: { s: Estado; chico?: boolean }) {
-  const [t, c] = ESTADO_LABEL[s];
+  const [t, c] = ESTADO_LABEL[s] ?? [s, ""];
   return <Chip t={t} c={c} chico={chico} />;
 }
 
 export function ChipIdea({ s }: { s: EstadoIdea }) {
-  const [t, c] = IDEA_LABEL[s];
+  const [t, c] = IDEA_LABEL[s] ?? [s, ""];
   return <Chip t={t} c={c} />;
 }
 
