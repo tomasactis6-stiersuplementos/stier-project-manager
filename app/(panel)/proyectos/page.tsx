@@ -188,7 +188,7 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
           {rows.length === 0 ? <Vacio icono={qtxt ? "buscar" : "proyecto"} titulo={qtxt ? "No encontramos nada" : vt}>{qtxt ? "Probá con otra búsqueda o sacá el filtro." : vd}</Vacio> : (
             <div style={{ overflowX: "auto" }}>
               <table>
-                <thead><tr><th>Proyecto</th><th>Área</th><th>Titular</th><th>Estado</th><th>Próximo paso</th><th>Fecha paso</th><th>Entrega</th><th className="num">Última novedad</th>{admin && <th />}</tr></thead>
+                <thead><tr><th>Proyecto</th><th>Área</th><th>Titular</th><th>Estado</th><th>Próximo paso</th><th>Fecha del<br />próximo paso</th><th>Entrega</th><th className="num">Última novedad</th>{admin && <th />}</tr></thead>
                 <tbody>
                   {rows.map((p) => {
                     const h = `/proyectos/${p.id}`;

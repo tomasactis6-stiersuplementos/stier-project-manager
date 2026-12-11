@@ -9,6 +9,7 @@ import { LOG_LABEL } from "../../lib/etiquetas";
 import { Tarjeta, Kpis, Vacio, cambio, n, fechaCorta, fechaDia } from "./ui";
 import { Salud, Impacto, FechaPaso, Celda, ChipResultado, ChipEstado, Paso } from "./piezas";
 import { SelectorPeriodo } from "./selector";
+import { HechoSemana, LoQueViene } from "./semana";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
     ...enCurso.filter((p) => p.next_step_due && p.next_step_due <= limite).map((p) => ({ fecha: p.next_step_due!, t: p.next_step || "Próximo paso sin escribir", quien: p.next_step_owner_name ?? p.owner_name, p, tipo: "paso" as const })),
     ...enCurso.filter((p) => p.due_date && p.due_date <= limite).map((p) => ({ fecha: p.due_date!, t: "Entrega del proyecto", quien: p.owner_name, p, tipo: "entrega" as const })),
     ...enMedicion.filter((p) => p.review_date && p.review_date <= limite).map((p) => ({ fecha: p.review_date!, t: `Medir: ${p.metric ?? "resultado"}`, quien: p.owner_name, p, tipo: "medir" as const })),
-  ].sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 10);
+  ].sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 12);
   const decididasSemana = ideas.filter((i) => i.triaged_at && diasEntre(i.triaged_at, ahora, tz) <= 7).length;
   const ymd = (d: Date) => localParts(new Date(d), tz).ymd;
 
@@ -104,7 +105,7 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
                   <Vacio icono="proyecto" titulo="No hay proyectos en curso">Cuando pases un proyecto a en curso, acá vas a ver quién lo lleva, cuál es el próximo paso y si se está quedando quieto.</Vacio>
                 ) : (
                   <table>
-                    <thead><tr><th>Proyecto</th><th>Titular</th><th>Próximo paso</th><th>Fecha</th><th>Entrega</th><th>Estado</th></tr></thead>
+                    <thead><tr><th>Proyecto</th><th>Titular</th><th>Próximo paso</th><th>Fecha del<br />próximo paso</th><th>Entrega</th><th>Estado</th></tr></thead>
                     <tbody>
                       {enCurso.map((p) => {
                         const h = `/proyectos/${p.id}`;
@@ -125,6 +126,8 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
               </div>
             </div>
           </section>
+
+          <HechoSemana movs={hechos} proyectos={ps} tz={tz} desde={lunesYmd} hasta={viernesYmd} />
 
           <section className="tarjeta">
             <div className="tarjeta-cab" style={{ paddingBottom: 14, display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
@@ -159,69 +162,10 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
             </div>
           </section>
 
-          <section className="tarjeta">
-            <div className="tarjeta-cab" style={{ paddingBottom: 14, display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
-              <h2 style={{ fontSize: 27 }}>¿Qué se hizo esta semana? <span style={{ fontSize: 15, fontWeight: 400, color: "var(--texto-2)" }}>{dia(lunesYmd)} a {dia(viernesYmd)}</span></h2>
-              <Link href="/proyectos?v=movimientos&m=todo&p=7d" style={{ color: "var(--rojo-vivo)", fontSize: 14.5, fontWeight: 500 }}>Ver movimientos</Link>
-            </div>
-            <div style={{ padding: "0 18px 18px" }} className="hecho-sem">
-              {hechos.length === 0 ? (
-                <Vacio icono="proyecto" titulo="Todavía no hay novedades esta semana">Los avances, empujes y cambios de estado que cargues desde el lunes aparecen acá, agrupados por proyecto.</Vacio>
-              ) : (
-                <>
-                  <div className="cuentas">
-                    <span className="chip chico verde">{cuenta("avance")} {cuenta("avance") === 1 ? "avance" : "avances"}</span>
-                    <span className="chip chico">{cuenta("empuje")} {cuenta("empuje") === 1 ? "empuje" : "empujes"}</span>
-                    <span className="chip chico azul">{cuenta("decision")} {cuenta("decision") === 1 ? "movimiento" : "movimientos"}</span>
-                    {entregadosSemana > 0 && <span className="chip chico verde">{entregadosSemana} {entregadosSemana === 1 ? "entregado" : "entregados"}</span>}
-                    <span className="chip chico">{semanaHecha.length} {semanaHecha.length === 1 ? "proyecto tocado" : "proyectos tocados"}</span>
-                  </div>
-                  {semanaHecha.map((g) => (
-                    <div key={g.id} className="hecho-proy">
-                      <h4><Link href={`/proyectos/${g.id}`}>{g.title}</Link><span className="sec">{g.items.length}</span></h4>
-                      <ul>
-                        {g.items.slice(0, 5).map((m) => {
-                          const cambio = m.type === "decision";
-                          const i = m.body.indexOf(":");
-                          const texto = cambio ? (i > 0 ? `${m.body.slice(0, i)} — ${m.body.slice(i + 1).trim()}` : m.body) : m.body;
-                          const d = localParts(new Date(m.created_at), tz);
-                          return (
-                            <li key={m.id}>
-                              <span className={`tipo ${TONO_LOG[m.type] ?? "gris"}`}>{LOG_LABEL[m.type as keyof typeof LOG_LABEL]?.[0] ?? m.type}{m.type === "empuje" && m.contacted_name ? ` a ${m.contacted_name}` : ""}</span>
-                              <span>{texto}</span>
-                              <span className="cuando">{DIAS[new Date(d.ymd + "T12:00:00Z").getUTCDay()]} {String(d.hour).padStart(2, "0")}:{String(d.minute).padStart(2, "0")}</span>
-                            </li>
-                          );
-                        })}
-                        {g.items.length > 5 && <li><span /><Link href={`/proyectos/${g.id}`} className="sec">y {g.items.length - 5} más…</Link><span /></li>}
-                      </ul>
-                    </div>
-                  ))}
-                </>
-              )}
-            </div>
-          </section>
         </div>
 
         <div className="pila">
-          <Tarjeta titulo={<span style={{ fontSize: 20, fontWeight: 700 }}>Lo que viene</span>} sub="Vencidos y próximos 7 días" linea>
-            {semana.length === 0 ? <p className="sec" style={{ margin: 0 }}>No hay pasos, entregas ni revisiones con fecha para los próximos 7 días.</p> : (
-              <ul className="tiempo">
-                {semana.map((e, i) => {
-                  const vencido = e.fecha < hoy;
-                  return (
-                    <li key={i} style={{ paddingBottom: 12 }}>
-                      <span className={`p chico ${vencido || e.tipo === "entrega" ? "" : e.tipo === "medir" ? "azul" : e.fecha === hoy ? "ambar" : "gris"}`} />
-                      <Link href={`/proyectos/${e.p.id}`}>
-                        <div className="t" style={{ fontWeight: 500 }}>{e.t}{e.quien && <span className="quien-paso"> · {e.quien}</span>}</div>
-                        <div className="d">{vencido ? <span className="vencida">Venció el {dia(e.fecha)}</span> : e.fecha === hoy ? "Hoy" : dia(e.fecha)} · {e.p.title}</div>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Tarjeta>
+          <LoQueViene eventos={semana} hoy={hoy} />
 
           <Tarjeta titulo={<span style={{ fontSize: 20, fontWeight: 700 }}>Ideas</span>} linea
             extra={<Link href="/ideas" style={{ color: "var(--rojo-vivo)", fontSize: 14.5, fontWeight: 500 }}>Ver todas</Link>}>

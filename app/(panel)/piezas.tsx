@@ -44,7 +44,7 @@ export function Impacto({ v }: { v: string | null | undefined }) {
 
 /** Fecha del próximo paso, en rojo si venció */
 export function FechaPaso({ p }: { p: Pick<Proyecto, "next_step_due" | "vencido"> }) {
-  if (!p.next_step_due) return <span className="tenue">Sin fecha</span>;
+  if (!p.next_step_due) return <span className="tenue">—</span>;
   return <span className={p.vencido ? "vencida" : ""}>{fechaCorta(p.next_step_due)}</span>;
 }
 
