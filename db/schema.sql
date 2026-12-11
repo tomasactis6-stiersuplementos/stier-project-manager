@@ -107,3 +107,15 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS expected_result TEXT;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS metrics_url TEXT;
 UPDATE projects SET expected_result = trim(both ' ' from concat_ws(' ', metric, CASE WHEN target IS NOT NULL THEN '→ ' || target END))
   WHERE expected_result IS NULL AND (metric IS NOT NULL OR target IS NOT NULL);
+
+-- Pasos (checklist) de cada proyecto. Tildar un paso cuenta como avance (queda en el historial).
+CREATE TABLE IF NOT EXISTS project_steps (
+  id SERIAL PRIMARY KEY,
+  project_id INT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  text TEXT NOT NULL,
+  done BOOLEAN NOT NULL DEFAULT false,
+  position INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  done_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS project_steps_project ON project_steps(project_id, position);

@@ -4,12 +4,12 @@ import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "rea
 import { useRouter } from "next/navigation";
 import { moverAction, retomarAction } from "./actions";
 import { VentanaMover, VentanaCompletar, type MiniProyecto, type MiniPersona } from "./ventanas";
-import { PanelLateral } from "./panel-lateral";
+import { PanelLateral, type MiniArea } from "./panel-lateral";
 import { fechaCorta, diasHasta, relativo } from "../ui";
 
 export type Card = MiniProyecto & {
   owner: string | null; pasoDe: string | null; impacto: string; nivel: string; inactivo: boolean; vencido: boolean; fueraDeFecha: boolean;
-  dias: number; resultado: string | null; area: string | null; areaId: number | null; metrics_url: string | null;
+  dias: number; resultado: string | null; area: string | null; areaId: number | null; metrics_url: string | null; pasosT: number; pasosH: number;
 };
 
 /** "Sin movimiento" no es un estado: es una columna automática para los proyectos en curso que se quedaron quietos */
@@ -32,8 +32,8 @@ const colorArea = (id: number | null) => (id ? COLOR_AREA[(id - 1) % COLOR_AREA.
 const tono = (d: number) => (d < 0 ? "rojo" : d <= 1 ? "ambar" : "");
 const SUAVE = "cubic-bezier(.23, 1, .32, 1)";
 
-export function Tablero({ proyectos, personas, admin, limite, enCurso, diasAviso, hoy, abrir }: {
-  proyectos: Card[]; personas: MiniPersona[]; admin: boolean; limite: number; enCurso: number; diasAviso: number; hoy: string; abrir?: number | null;
+export function Tablero({ proyectos, personas, areas, admin, limite, enCurso, diasAviso, hoy, abrir }: {
+  proyectos: Card[]; personas: MiniPersona[]; areas: MiniArea[]; admin: boolean; limite: number; enCurso: number; diasAviso: number; hoy: string; abrir?: number | null;
 }) {
   const [arrastrando, setArrastrando] = useState<number | null>(null);
   const [sobre, setSobre] = useState<string | null>(null);
@@ -59,30 +59,38 @@ export function Tablero({ proyectos, personas, admin, limite, enCurso, diasAviso
   const tablero = useRef<HTMLDivElement>(null);
   const nodos = useRef(new Map<number, HTMLElement>());
   const antes = useRef<Map<number, { x: number; y: number }> | null>(null);
+  // Las posiciones se miden con offsetTop/offsetLeft (no con getBoundingClientRect): así el hover, el
+  // arrastre o el resaltado de la columna no mueven nada y las tarjetas no tiemblan.
+  const posicion = (el: HTMLElement) => {
+    let x = 0, y = 0, e: HTMLElement | null = el;
+    while (e && e !== tablero.current) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent as HTMLElement | null; }
+    return { x, y };
+  };
   useLayoutEffect(() => {
-    const base = tablero.current?.getBoundingClientRect();
-    if (!base) return;
+    if (!tablero.current) return;
     const ahora = new Map<number, { x: number; y: number }>();
-    for (const [id, el] of nodos.current) { const r = el.getBoundingClientRect(); ahora.set(id, { x: r.left - base.left, y: r.top - base.top }); }
+    for (const [id, el] of nodos.current) ahora.set(id, posicion(el));
     const prev = antes.current;
-    if (prev && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      for (const [id, el] of nodos.current) {
-        const a = prev.get(id), b = ahora.get(id)!;
-        if (!a) continue;
-        const dx = a.x - b.x, dy = a.y - b.y;
-        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
-        const lejos = Math.abs(dx) > 40;
-        el.animate(
-          lejos
-            ? [{ transform: `translate(${dx}px, ${dy}px) scale(1.02)`, boxShadow: "0 18px 40px rgb(0 0 0 / .45)", zIndex: 5 }, { transform: "none", boxShadow: "0 0 0 rgb(0 0 0 / 0)", zIndex: 5 }]
-            : [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
-          { duration: lejos ? 460 : 320, easing: SUAVE },
-        );
-      }
-    }
     antes.current = ahora;
-  });
+    if (!prev || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const [id, el] of nodos.current) {
+      const a = prev.get(id), b = ahora.get(id)!;
+      if (!a) continue;
+      const dx = a.x - b.x, dy = a.y - b.y;
+      if (Math.abs(dx) < 2 && Math.abs(dy) < 2) continue;
+      el.getAnimations().forEach((an) => an.cancel());
+      const lejos = Math.abs(dx) > 40;
+      el.animate(
+        lejos
+          ? [{ transform: `translate(${dx}px, ${dy}px) scale(1.03) rotate(-1deg)`, boxShadow: "0 22px 44px rgb(0 0 0 / .5)", zIndex: 5 },
+             { transform: "translate(0, 0) scale(1) rotate(0)", boxShadow: "0 0 0 rgb(0 0 0 / 0)", zIndex: 5 }]
+          : [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
+        { duration: lejos ? 420 : 300, easing: SUAVE },
+      );
+    }
+  }, [proyectos, optimista]);
 
+  useEffect(() => { if (abrir) setPanel(abrir); }, [abrir]);
   // Cuando llegan los datos nuevos del servidor, se suelta el estado optimista
   useEffect(() => { setOptimista(null); setVersion((v) => v + 1); }, [proyectos]);
   useEffect(() => {
@@ -192,6 +200,11 @@ export function Tablero({ proyectos, personas, admin, limite, enCurso, diasAviso
                         </div>
                       )}
                       {p.status === "hecho" && p.actual_result && <div className="t-lectura">{p.actual_result}</div>}
+                      {p.pasosT > 0 && p.status !== "hecho" && p.status !== "archivado" && (
+                        <div className="t-pasos" title={`${p.pasosH} de ${p.pasosT} pasos hechos`}>
+                          <div><span style={{ width: `${(p.pasosH / p.pasosT) * 100}%` }} /></div><em>{p.pasosH}/{p.pasosT}</em>
+                        </div>
+                      )}
                       <div className="t-pie">
                         <span className="t-quien" title="Titular del proyecto"><b>{(p.owner ?? "?").charAt(0)}</b>{p.owner ?? "Sin titular"}</span>
                         <span className="t-meta">
@@ -219,7 +232,7 @@ export function Tablero({ proyectos, personas, admin, limite, enCurso, diasAviso
       </div>
 
       {panel && montado && (
-        <PanelLateral id={panel} hoy={hoy} admin={admin} personas={personas} version={version}
+        <PanelLateral id={panel} hoy={hoy} admin={admin} personas={personas} areas={areas} version={version}
           onClose={() => setPanel(null)}
           onMover={(p, to) => pedirMovimiento(p, p.status, to)} />
       )}

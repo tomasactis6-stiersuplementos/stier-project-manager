@@ -14,6 +14,7 @@ export type Proyecto = {
   created_at: Date; started_at: Date | null; delivered_at: Date | null; closed_at: Date | null; last_update_at: Date;
   idea_id: number | null; idea_title: string | null; area_id: number | null; area_name: string | null;
   expected_result: string | null; metrics_url: string | null;
+  pasos_total: number; pasos_hechos: number;
   // calculados
   /** En curso, varios días sin novedades y sin un paso programado por delante (automático) */
   inactivo: boolean; nivel: Nivel; dias_sin_tocar: number; dias_en_curso: number | null; vencido: boolean;
@@ -27,7 +28,9 @@ export type Movimiento = Log & { project_title: string; project_status: Estado }
 const SELECT = `SELECT p.id, p.title, p.description, p.owner_id, o.name AS owner_name, p.status, p.due_date::text AS due_date, p.next_step,
   p.next_step_due::text AS next_step_due, p.next_step_owner, so.name AS next_step_owner_name, p.definition_of_done, p.money_impact, p.blocker, p.blocker_with, b.name AS blocker_with_name,
   p.result_type, p.metric, p.baseline, p.target, p.actual_result, p.review_date::text AS review_date, p.result_outcome, p.outcome_note,
-  p.created_at, p.started_at, p.delivered_at, p.closed_at, p.last_update_at, p.idea_id, i.title AS idea_title, p.area_id, ar.name AS area_name, p.expected_result, p.metrics_url
+  p.created_at, p.started_at, p.delivered_at, p.closed_at, p.last_update_at, p.idea_id, i.title AS idea_title, p.area_id, ar.name AS area_name, p.expected_result, p.metrics_url,
+  (SELECT count(*)::int FROM project_steps st WHERE st.project_id = p.id) AS pasos_total,
+  (SELECT count(*)::int FROM project_steps st WHERE st.project_id = p.id AND st.done) AS pasos_hechos
   FROM projects p LEFT JOIN people o ON o.id = p.owner_id LEFT JOIN people b ON b.id = p.blocker_with LEFT JOIN ideas i ON i.id = p.idea_id LEFT JOIN areas ar ON ar.id = p.area_id LEFT JOIN people so ON so.id = p.next_step_owner`;
 
 function enriquecer(r: any, s: Settings, now = new Date()): Proyecto {
@@ -87,10 +90,10 @@ export type DatosAlta = {
   title: string; description?: string | null; owner_id?: number | null; money_impact?: string | null; definition_of_done?: string | null;
   due_date?: string | null; next_step?: string | null; next_step_due?: string | null; next_step_owner?: number | null;
   result_type?: string | null; metric?: string | null; baseline?: string | null; target?: string | null; review_date?: string | null;
-  idea_id?: number | null; area_id?: number | null; expected_result?: string | null; metrics_url?: string | null;
+  idea_id?: number | null; area_id?: number | null; expected_result?: string | null; metrics_url?: string | null; actual_result?: string | null;
 };
 
-const CAMPOS_EDITABLES = ["title", "description", "owner_id", "money_impact", "definition_of_done", "next_step", "next_step_due", "result_type", "metric", "baseline", "target", "review_date", "area_id", "due_date", "next_step_owner", "expected_result", "metrics_url"] as const;
+const CAMPOS_EDITABLES = ["title", "description", "owner_id", "money_impact", "definition_of_done", "next_step", "next_step_due", "result_type", "metric", "baseline", "target", "review_date", "area_id", "due_date", "next_step_owner", "expected_result", "metrics_url", "actual_result"] as const;
 
 export async function crearProyecto(rol: Rol, d: DatosAlta): Promise<number> {
   exigir(rol, "editar_proyecto");
@@ -234,4 +237,36 @@ export async function completarMovimiento(rol: Rol, id: number, d: { nota?: stri
   }
   const partes = [t(d.nota), t(d.actual_result) && `Primera lectura: ${t(d.actual_result)}`].filter(Boolean);
   if (partes.length) await log(id, "nota", partes.join(" · "));
+}
+
+// ── Pasos (checklist) ──
+export type Paso = { id: number; project_id: number; text: string; done: boolean; position: number };
+
+export async function listarPasos(projectId: number): Promise<Paso[]> {
+  return query<Paso>(`SELECT id, project_id, text, done, position FROM project_steps WHERE project_id = $1 ORDER BY position, id`, [projectId]);
+}
+
+export async function agregarPaso(rol: Rol, projectId: number, text: string): Promise<Paso> {
+  exigir(rol, "editar_proyecto");
+  const tx = t(text);
+  if (!tx) throw new Error("El paso está vacío.");
+  const r = await one<Paso>(
+    `INSERT INTO project_steps(project_id, text, position)
+     VALUES ($1, $2, coalesce((SELECT max(position) + 1 FROM project_steps WHERE project_id = $1), 0))
+     RETURNING id, project_id, text, done, position`, [projectId, tx.slice(0, 300)]);
+  return r!;
+}
+
+/** Tildar un paso cuenta como avance: queda en el historial y saca al proyecto de "sin movimiento" */
+export async function marcarPaso(rol: Rol, stepId: number, done: boolean) {
+  exigir(rol, "editar_proyecto");
+  const st = await one<Paso>(`SELECT id, project_id, text, done, position FROM project_steps WHERE id = $1`, [stepId]);
+  if (!st || st.done === done) return;
+  await query(`UPDATE project_steps SET done = $2, done_at = CASE WHEN $2 THEN now() ELSE NULL END WHERE id = $1`, [stepId, done]);
+  if (done) await log(st.project_id, "avance", `Paso hecho: ${st.text}`);
+}
+
+export async function borrarPaso(rol: Rol, stepId: number) {
+  exigir(rol, "editar_proyecto");
+  await query(`DELETE FROM project_steps WHERE id = $1`, [stepId]);
 }

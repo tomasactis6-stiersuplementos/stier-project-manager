@@ -4,7 +4,7 @@ import { rutaPermitida } from "./lib/permisos";
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (pathname.startsWith("/api") || pathname.startsWith("/login") || pathname.startsWith("/_next") || pathname === "/favicon.ico") {
+  if (pathname.startsWith("/api") || pathname.startsWith("/login") || pathname.startsWith("/_next") || pathname === "/favicon.ico" || pathname === "/topo.svg") {
     return NextResponse.next();
   }
   const rol = await readSession(req.cookies.get(SESSION_COOKIE)?.value);

@@ -76,14 +76,15 @@ export async function retomarAction(fd: FormData): Promise<Resultado> {
 export async function detalleAction(id: number) {
   const rol = await rolActual();
   if (!rol) return null;
-  const { obtenerProyecto, logsDe } = await import("../../../lib/proyectos");
+  const { obtenerProyecto, logsDe, listarPasos } = await import("../../../lib/proyectos");
   const { getSettings } = await import("../../../lib/settings");
   const { fmtLocal } = await import("../../../lib/time");
   const p = await obtenerProyecto(Number(id));
   if (!p) return null;
-  const [s, logs] = await Promise.all([getSettings(), logsDe(p.id)]);
+  const [s, logs, pasos] = await Promise.all([getSettings(), logsDe(p.id), listarPasos(p.id)]);
   return {
     p: { ...p, created_at: String(p.created_at), started_at: p.started_at ? String(p.started_at) : null, delivered_at: p.delivered_at ? String(p.delivered_at) : null, closed_at: p.closed_at ? String(p.closed_at) : null, last_update_at: String(p.last_update_at) },
+    pasos,
     logs: logs.map((l) => ({ id: l.id, type: l.type, body: l.body, contacted_name: l.contacted_name, cuando: fmtLocal(l.created_at, s.timezone) })),
   };
 }
@@ -102,4 +103,41 @@ export async function completarAction(fd: FormData): Promise<{ ok: boolean; mens
   } catch (e) { return { ok: false, mensaje: mensajeError(e) }; }
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/** Guarda un solo campo desde el panel lateral (se edita en el lugar, sin botón Guardar) */
+export async function guardarCampoAction(fd: FormData): Promise<{ ok: boolean; mensaje?: string }> {
+  const rol = await rolActual();
+  exigir(rol, "editar_proyecto");
+  try { await editarProyecto(rol!, leerId(fd.get("id")), leerProyecto(fd)); }
+  catch (e) { return { ok: false, mensaje: mensajeError(e) }; }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Pasos (checklist): agregar, tildar/destildar y borrar */
+export async function pasoAction(accion: "agregar" | "marcar" | "borrar", id: number, valor?: string | boolean): Promise<{ ok: boolean; mensaje?: string }> {
+  const rol = await rolActual();
+  exigir(rol, "editar_proyecto");
+  const { agregarPaso, marcarPaso, borrarPaso } = await import("../../../lib/proyectos");
+  try {
+    if (accion === "agregar") await agregarPaso(rol!, Number(id), String(valor ?? ""));
+    else if (accion === "marcar") await marcarPaso(rol!, Number(id), Boolean(valor));
+    else await borrarPaso(rol!, Number(id));
+  } catch (e) { return { ok: false, mensaje: mensajeError(e) }; }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Alta desde el panel lateral: devuelve el id para abrirlo enseguida */
+export async function crearRapidoAction(fd: FormData): Promise<{ ok: boolean; id?: number; mensaje?: string }> {
+  const rol = await rolActual();
+  exigir(rol, "editar_proyecto");
+  try {
+    const id = await crearProyecto(rol!, { ...leerProyecto(fd), title: String(fd.get("title") ?? "") });
+    const pasos = fd.getAll("paso").map(String).map((x) => x.trim()).filter(Boolean);
+    if (pasos.length) { const { agregarPaso } = await import("../../../lib/proyectos"); for (const x of pasos) await agregarPaso(rol!, id, x); }
+    revalidatePath("/", "layout");
+    return { ok: true, id };
+  } catch (e) { return { ok: false, mensaje: mensajeError(e) }; }
 }

@@ -13,6 +13,7 @@ import { Vacio, Icono, hace, fechaCorta } from "../ui";
 import { Salud, FechaPaso, Celda, ChipEstado, Paso } from "../piezas";
 import { SelectorPeriodo } from "../selector";
 import { Tablero } from "./tablero";
+import { BotonNuevo } from "./boton-nuevo";
 import { BotonActualizar } from "./ventanas";
 import { FiltroArea } from "./filtro-area";
 import { mini, miniPersonas } from "./mini";
@@ -104,7 +105,7 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
           {sp.a && <input type="hidden" name="a" value={sp.a} />}
           <FiltroArea areas={areas.filter((x) => x.active || todos.some((p) => p.area_id === x.id))} />
           {vista !== "movimientos" && <label className="buscador"><Icono n="buscar" /><input name="q" defaultValue={sp.q} placeholder="Buscar por proyecto, persona o paso" /></label>}
-          {admin && <Link className="boton primario" href="/proyectos/nuevo">Nuevo proyecto</Link>}
+          {admin && <BotonNuevo personas={mp} areas={areas.map(({ id, name, active }) => ({ id, name, active }))} />}
         </form>
       </div>
 
@@ -177,11 +178,11 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
           )}
         </>
       ) : vista === "tablero" ? (
-        <Tablero abrir={sp.ver && /^\d+$/.test(sp.ver) ? Number(sp.ver) : null} hoy={hoyYmd(s.timezone)} admin={admin} limite={s.wip_limit} enCurso={enCurso} personas={mp} diasAviso={s.aging_warning_days}
+        <Tablero areas={areas.map(({ id, name, active }) => ({ id, name, active }))} abrir={sp.ver && /^\d+$/.test(sp.ver) ? Number(sp.ver) : null} hoy={hoyYmd(s.timezone)} admin={admin} limite={s.wip_limit} enCurso={enCurso} personas={mp} diasAviso={s.aging_warning_days}
           proyectos={rows.map((p) => ({
             ...mini(p), owner: p.owner_name, pasoDe: p.next_step_owner && p.next_step_owner !== p.owner_id ? p.next_step_owner_name : null,
             impacto: p.money_impact, nivel: p.nivel, inactivo: p.inactivo, vencido: p.vencido, fueraDeFecha: p.fuera_de_fecha,
-            dias: p.dias_sin_tocar, resultado: p.result_outcome, area: p.area_name, areaId: p.area_id, metrics_url: p.metrics_url,
+            dias: p.dias_sin_tocar, resultado: p.result_outcome, area: p.area_name, areaId: p.area_id, metrics_url: p.metrics_url, pasosT: p.pasos_total, pasosH: p.pasos_hechos,
           }))} />
       ) : (
         <section className="tarjeta" style={{ padding: 0 }}>

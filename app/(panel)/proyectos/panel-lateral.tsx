@@ -1,34 +1,25 @@
 "use client";
-// Panel lateral del tablero: al tocar una tarjeta se abre a la derecha, sin salir de la página.
+// Panel lateral del tablero (estilo Faro): todo se edita en el lugar y se guarda solo.
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { detalleAction } from "./actions";
-import { FormActualizar, type MiniPersona, type MiniProyecto } from "./ventanas";
-import { fechaCorta, diasHasta, relativo, hace } from "../ui";
+import { useRouter } from "next/navigation";
+import { detalleAction, guardarCampoAction, actualizarAction, pasoAction, crearRapidoAction } from "./actions";
+import type { MiniPersona, MiniProyecto } from "./ventanas";
+import { Fecha } from "../fecha";
+import { diasHasta, relativo } from "../ui";
 
 type Detalle = NonNullable<Awaited<ReturnType<typeof detalleAction>>>;
+export type MiniArea = { id: number; name: string; active: boolean };
 
 export const ESTADOS_PANEL: { k: string; t: string }[] = [
-  { k: "cola", t: "Cola" }, { k: "en_curso", t: "En curso" }, { k: "en_medicion", t: "Rodaje" }, { k: "hecho", t: "Hecho" }, { k: "archivado", t: "Archivado" },
+  { k: "cola", t: "Cola" }, { k: "en_curso", t: "En curso" }, { k: "en_medicion", t: "Rodaje" }, { k: "hecho", t: "Hecho" },
 ];
 const TIPO_LOG: Record<string, [string, string]> = { avance: ["Avance", "verde"], empuje: ["Empuje", "rojo"], decision: ["Movimiento", "azul"], freno: ["Freno", "ambar"], nota: ["Nota", "gris"] };
 
-export function PanelLateral({ id, hoy, admin, personas, version, onClose, onMover }: {
-  id: number; hoy: string; admin: boolean; personas: MiniPersona[]; version: number;
-  onClose: () => void; onMover: (p: MiniProyecto, to: string) => void;
-}) {
-  const [d, setD] = useState<Detalle | null>(null);
+/** Contenedor común: fondo oscurecido + hoja que entra desde la derecha */
+export function Hoja({ onClose, etiqueta, children }: { onClose: () => void; etiqueta: string; children: (cerrar: () => void) => ReactNode }) {
   const [cerrando, setCerrando] = useState(false);
-  const [error, setError] = useState(false);
-
-  const cargar = useCallback(async () => {
-    const r = await detalleAction(id);
-    if (r) { setD(r); setError(false); } else setError(true);
-  }, [id]);
-  useEffect(() => { cargar(); }, [cargar, version]);
-
-  // Cierre con animación de salida
   const cerrar = useCallback(() => { setCerrando(true); setTimeout(onClose, 200); }, [onClose]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".ventana-fondo")) cerrar(); };
@@ -36,97 +27,327 @@ export function PanelLateral({ id, hoy, admin, personas, version, onClose, onMov
     document.body.classList.add("sin-scroll");
     return () => { document.removeEventListener("keydown", k); document.body.classList.remove("sin-scroll"); };
   }, [cerrar]);
+  return createPortal(
+    <>
+      <div className={`hoja-fondo${cerrando ? " sale" : ""}`} onMouseDown={cerrar} />
+      <aside className={`hoja${cerrando ? " sale" : ""}`} role="dialog" aria-modal="true" aria-label={etiqueta}>{children(cerrar)}</aside>
+    </>,
+    document.body,
+  );
+}
+
+/** Textarea que crece con el contenido */
+function Crece({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const ajustar = () => {
+    const el = ref.current;
+    if (!el || (typeof CSS !== "undefined" && CSS.supports("field-sizing", "content"))) return; // el navegador ya lo hace solo
+    el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`;
+  };
+  useEffect(ajustar);
+  return <textarea ref={ref} rows={1} className={className} onInput={ajustar} {...props} />;
+}
+
+function Pasos({ pasos, admin, onAgregar, onMarcar, onBorrar }: {
+  pasos: { id: number; text: string; done: boolean }[]; admin: boolean;
+  onAgregar: (t: string) => void; onMarcar: (id: number, v: boolean) => void; onBorrar?: (id: number) => void;
+}) {
+  const [nuevo, setNuevo] = useState("");
+  const hechos = pasos.filter((p) => p.done).length;
+  return (
+    <div className="pasos">
+      {pasos.length > 0 && (
+        <div className="pasos-barra"><div><span style={{ width: `${(hechos / pasos.length) * 100}%` }} /></div><em>{hechos} de {pasos.length}</em></div>
+      )}
+      {pasos.map((p) => (
+        <div key={p.id} className={`paso-item${p.done ? " hecho" : ""}`}>
+          <button type="button" className="paso-check" role="checkbox" aria-checked={p.done} aria-label={p.done ? "Desmarcar" : "Marcar como hecho"} disabled={!admin} onClick={() => onMarcar(p.id, !p.done)}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          </button>
+          <span className="paso-t">{p.text}</span>
+          {admin && onBorrar && <button type="button" className="paso-x" aria-label="Borrar paso" onClick={() => onBorrar(p.id)}>×</button>}
+        </div>
+      ))}
+      {admin && (
+        <label className="paso-nuevo">
+          <span aria-hidden>+</span>
+          <input value={nuevo} onChange={(e) => setNuevo(e.target.value)} placeholder="Agregar un paso (y Enter)…"
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (nuevo.trim()) { onAgregar(nuevo.trim()); setNuevo(""); } } }} />
+        </label>
+      )}
+    </div>
+  );
+}
+
+function SelectPersona({ valor, personas, vacio, disabled, onChange }: { valor: number | null; personas: MiniPersona[]; vacio: string; disabled?: boolean; onChange: (v: string) => void }) {
+  return (
+    <select className="h-select" value={valor ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{vacio}</option>
+      {personas.filter((p) => p.active || p.id === valor).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+    </select>
+  );
+}
+
+export function PanelLateral({ id, hoy, admin, personas, areas, version, onClose, onMover }: {
+  id: number; hoy: string; admin: boolean; personas: MiniPersona[]; areas: MiniArea[]; version: number;
+  onClose: () => void; onMover: (p: MiniProyecto, to: string) => void;
+}) {
+  const router = useRouter();
+  const [d, setD] = useState<Detalle | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [guardado, setGuardado] = useState(0);
+  const [tipo, setTipo] = useState("avance");
+  const [novedad, setNovedad] = useState("");
+  const [verTodo, setVerTodo] = useState(false);
+
+  const cargar = useCallback(async () => {
+    const r = await detalleAction(id);
+    if (r) { setD(r); setError(null); } else setError("No se pudo abrir el proyecto.");
+  }, [id]);
+  useEffect(() => { cargar(); }, [cargar, version]);
+
+  const listo = async (r: { ok: boolean; mensaje?: string }) => {
+    if (!r.ok) { setError(r.mensaje ?? "No se pudo guardar."); return; }
+    setError(null); setGuardado(Date.now());
+    await cargar();
+    router.refresh();
+  };
+  /** Campos generales */
+  const campo = async (k: string, v: string) => {
+    if (!d || String((d.p as Record<string, unknown>)[k] ?? "") === v) return;
+    const fd = new FormData(); fd.set("id", String(id)); fd.set(k, v);
+    await listo(await guardarCampoAction(fd));
+  };
+  /** Próximo paso y novedades (cuentan como actividad) */
+  const actualizar = async (datos: Record<string, string>) => {
+    const fd = new FormData(); fd.set("id", String(id));
+    for (const [k, v] of Object.entries(datos)) fd.set(k, v);
+    await listo(await actualizarAction(fd));
+  };
+  const paso = async (accion: "agregar" | "marcar" | "borrar", pid: number, v?: string | boolean) => {
+    if (d && accion === "marcar") setD({ ...d, pasos: d.pasos.map((x) => (x.id === pid ? { ...x, done: Boolean(v) } : x)) }); // se ve al instante
+    if (d && accion === "borrar") setD({ ...d, pasos: d.pasos.filter((x) => x.id !== pid) });
+    await listo(await pasoAction(accion, pid, v));
+  };
 
   const p = d?.p;
   const mini: MiniProyecto | null = p ? {
     id: p.id, title: p.title, status: p.status, owner_id: p.owner_id, due_date: p.due_date, next_step: p.next_step,
     next_step_due: p.next_step_due, next_step_owner: p.next_step_owner, metric: p.metric, review_date: p.review_date, actual_result: p.actual_result,
   } : null;
-  const estadoVisible = p ? (p.inactivo ? "en_curso" : p.status) : null;
+  const ro = !admin;
+  const logs = d ? (verTodo ? d.logs : d.logs.slice(0, 4)) : [];
 
-  return createPortal(
-    <>
-      <div className={`hoja-fondo${cerrando ? " sale" : ""}`} onMouseDown={cerrar} />
-      <aside className={`hoja${cerrando ? " sale" : ""}`} role="dialog" aria-modal="true" aria-label={p?.title ?? "Proyecto"}>
-        {!p ? (
-          <div className="hoja-cuerpo"><div className="hoja-cargando">{error ? "No se pudo abrir el proyecto." : <><i /><i /><i /></>}</div></div>
-        ) : (
-          <>
-            <div className="hoja-cab">
-              <div style={{ minWidth: 0 }}>
-                {p.area_name && <div className="hoja-area">{p.area_name}</div>}
-                <h2>{p.title}</h2>
-                <div className="sec">Lo lleva {p.owner_name ?? "nadie todavía"} · última novedad {hace(p.dias_sin_tocar)}</div>
-              </div>
-              <button type="button" className="hoja-x" onClick={cerrar} aria-label="Cerrar">×</button>
+  return (
+    <Hoja onClose={onClose} etiqueta={p?.title ?? "Proyecto"}>
+      {(cerrar) => !p || !d ? (
+        <div className="hoja-cuerpo"><div className="hoja-cargando">{error ?? <><i /><i /><i /></>}</div></div>
+      ) : (
+        <>
+          <div className="h-cab">
+            <Crece key={`t-${p.id}-${p.title}`} className="h-titulo" defaultValue={p.title} readOnly={ro} aria-label="Nombre del proyecto"
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+              onBlur={(e) => { const v = e.target.value.trim(); if (v) campo("title", v); else e.target.value = p.title; }} />
+            <button type="button" className="hoja-x" onClick={cerrar} aria-label="Cerrar">×</button>
+            <div className="h-sub">
+              {p.inactivo ? <span className={p.nivel === "critico" ? "rojo" : "ambar"}>{p.dias_sin_tocar} días sin novedades</span> : <span>Última novedad {p.dias_sin_tocar <= 0 ? "hoy" : p.dias_sin_tocar === 1 ? "ayer" : `hace ${p.dias_sin_tocar} días`}</span>}
+              {p.fuera_de_fecha && <span className="rojo">fuera de fecha</span>}
+              {p.status === "archivado" && <span>archivado</span>}
+              {guardado > 0 && <span className="h-guardado" key={guardado}>✓ Guardado</span>}
             </div>
-
-            <div className="hoja-estados" role="tablist" aria-label="Estado">
+            <div className="h-estados" role="tablist" aria-label="Estado">
               {ESTADOS_PANEL.map((e) => (
-                <button key={e.k} type="button" role="tab" aria-selected={estadoVisible === e.k} data-col={e.k}
-                  className={estadoVisible === e.k ? "activo" : ""} disabled={!admin || p.status === e.k}
+                <button key={e.k} type="button" role="tab" data-col={e.k} aria-selected={p.status === e.k}
+                  className={p.status === e.k ? "activo" : ""} disabled={ro || p.status === e.k}
                   onClick={() => mini && onMover(mini, e.k)}><i />{e.t}</button>
               ))}
             </div>
+          </div>
 
-            <div className="hoja-cuerpo">
-              {p.inactivo && <div className={`aviso ${p.nivel === "critico" ? "rojo" : "ambar"}`} style={{ margin: 0 }}><b>{p.dias_sin_tocar} días sin novedades.</b> Cargá un avance o arrastralo a En curso para retomarlo.</div>}
-              {p.fuera_de_fecha && <div className="aviso rojo" style={{ margin: 0 }}><b>Se pasó la fecha del proyecto ({fechaCorta(p.due_date)}).</b></div>}
+          <div className="hoja-cuerpo h-cuerpo">
+            {error && <div className="aviso rojo" style={{ margin: 0 }}>{error}</div>}
 
-              {p.status === "en_curso" && (
-                <section className="hoja-paso">
-                  <div className="mini-etq">Próximo paso</div>
-                  <div className="hoja-paso-t">{p.next_step ?? <span className="tenue">Sin definir</span>}</div>
-                  <div className="mini-meta">
-                    {p.next_step_owner_name && <span>→ {p.next_step_owner_name}</span>}
-                    {p.next_step_due ? (() => { const n = diasHasta(p.next_step_due, hoy); return <span className={n < 0 ? "rojo" : n <= 1 ? "ambar" : ""}>{n < 0 ? "Venció" : "Para el"} {fechaCorta(p.next_step_due)} · {relativo(n)}</span>; })() : <span>Sin fecha</span>}
+            <div className="h-campo">
+              <div className="h-etq">Área</div>
+              <div className="h-chips">
+                {areas.filter((a) => a.active || a.id === p.area_id).map((a) => (
+                  <button key={a.id} type="button" disabled={ro} className={`h-chip${p.area_id === a.id ? " activo" : ""}`}
+                    onClick={() => campo("area_id", p.area_id === a.id ? "" : String(a.id))}>{a.name}</button>
+                ))}
+              </div>
+            </div>
+
+            <div className="h-fila">
+              <div className="h-campo">
+                <div className="h-etq">Lo lleva</div>
+                <SelectPersona valor={p.owner_id} personas={personas} vacio="Nadie todavía" disabled={ro} onChange={(v) => campo("owner_id", v)} />
+              </div>
+              <div className="h-campo">
+                <div className="h-etq">Entrega {p.due_date && <span className={p.fuera_de_fecha ? "rojo" : ""}>· {relativo(diasHasta(p.due_date, hoy))}</span>}</div>
+                <Fecha key={`due-${p.id}-${p.due_date}`} name="due_date_v" defaultValue={p.due_date} disabled={ro} onChange={(v) => campo("due_date", v)} />
+              </div>
+            </div>
+
+            {(p.status === "en_curso" || p.status === "cola") && (
+              <div className="h-bloque">
+                <div className="h-etq">Próximo paso</div>
+                <Crece key={`ns-${p.id}-${p.next_step}`} className="h-input" defaultValue={p.next_step ?? ""} readOnly={ro} placeholder="Una acción concreta"
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+                  onBlur={(e) => { if (e.target.value.trim() !== (p.next_step ?? "")) actualizar({ next_step: e.target.value.trim() }); }} />
+                <div className="h-fila" style={{ marginTop: 10 }}>
+                  <div className="h-campo">
+                    <div className="h-etq">Lo hace</div>
+                    <SelectPersona valor={p.next_step_owner ?? p.owner_id} personas={personas} vacio="El titular" disabled={ro}
+                      onChange={(v) => actualizar({ next_step_owner: v })} />
                   </div>
-                </section>
-              )}
+                  <div className="h-campo">
+                    <div className="h-etq">Para cuándo {p.next_step_due && <span className={p.vencido ? "rojo" : ""}>· {relativo(diasHasta(p.next_step_due, hoy))}</span>}</div>
+                    <Fecha key={`nsd-${p.id}-${p.next_step_due}`} name="next_step_due_v" defaultValue={p.next_step_due} disabled={ro} onChange={(v) => actualizar({ next_step_due: v })} />
+                  </div>
+                </div>
+              </div>
+            )}
 
-              <dl className="hoja-datos">
-                <dt>Titular</dt><dd>{p.owner_name ?? <span className="tenue">Sin titular</span>}</dd>
-                <dt>Entrega</dt><dd>{p.due_date ? <>{fechaCorta(p.due_date)} <span className={`sec${p.fuera_de_fecha ? " vencida" : ""}`}>· {relativo(diasHasta(p.due_date, hoy))}</span></> : <span className="tenue">Sin fecha</span>}</dd>
-                {p.area_name && <><dt>Área</dt><dd>{p.area_name}</dd></>}
-                {p.definition_of_done && <><dt>Terminado es</dt><dd>{p.definition_of_done}</dd></>}
-                <dt>Resultado esperado</dt><dd>{p.expected_result ?? <span className="tenue">Sin definir</span>}</dd>
-                {(p.status === "en_medicion" || p.status === "hecho") && <><dt>Primera lectura</dt><dd>{p.actual_result ?? <span className="tenue">{p.status === "en_medicion" ? `En rodaje${p.review_date ? ` hasta el ${fechaCorta(p.review_date)}` : ""}` : "Sin cargar"}</span>}</dd></>}
-                {p.metrics_url && <><dt>Métricas</dt><dd><a href={p.metrics_url} target="_blank" rel="noreferrer" className="enlace">Abrir panel ↗</a></dd></>}
-                {p.idea_title && <><dt>Vino de la idea</dt><dd>{p.idea_title}</dd></>}
-              </dl>
-              {p.description && <p className="hoja-desc">{p.description}</p>}
+            <div className="h-campo">
+              <div className="h-etq">Pasos</div>
+              <Pasos pasos={d.pasos} admin={admin} onAgregar={(t) => paso("agregar", p.id, t)} onMarcar={(pid, v) => paso("marcar", pid, v)} onBorrar={(pid) => paso("borrar", pid)} />
+            </div>
 
-              {admin && mini && p.status !== "archivado" && p.status !== "hecho" && (
-                <details className="hoja-actualizar" open={p.status === "en_curso"}>
-                  <summary>Cargar una novedad</summary>
-                  <FormActualizar key={d.logs[0]?.id ?? 0} p={mini} personas={personas} onDone={cargar} />
-                </details>
-              )}
+            <div className="h-campo">
+              <div className="h-etq">Resultado esperado</div>
+              <Crece key={`er-${p.id}-${p.expected_result}`} className="h-area" defaultValue={p.expected_result ?? ""} readOnly={ro}
+                placeholder="Qué tiene que pasar para decir que salió bien" onBlur={(e) => campo("expected_result", e.target.value.trim())} />
+            </div>
 
-              <section>
-                <div className="mini-etq" style={{ marginBottom: 10 }}>Historial</div>
-                {d.logs.length === 0 ? <p className="sec" style={{ margin: 0 }}>Todavía no hay movimientos.</p> : (
-                  <ul className="hoja-log">
-                    {d.logs.map((l) => (
-                      <li key={l.id}>
-                        <span className={`hoja-log-t ${TIPO_LOG[l.type]?.[1] ?? "gris"}`}>{TIPO_LOG[l.type]?.[0] ?? l.type}{l.type === "empuje" && l.contacted_name ? ` a ${l.contacted_name}` : ""}</span>
-                        <span className="hoja-log-b">{l.body}</span>
-                        <span className="hoja-log-c">{l.cuando}</span>
-                      </li>
+            {(p.status === "en_medicion" || p.status === "hecho") && (
+              <div className="h-fila">
+                <div className="h-campo">
+                  <div className="h-etq">Primera lectura</div>
+                  <Crece key={`ar-${p.id}-${p.actual_result}`} className="h-area" defaultValue={p.actual_result ?? ""} readOnly={ro}
+                    placeholder="¿Cómo anda?" onBlur={(e) => campo("actual_result", e.target.value.trim())} />
+                </div>
+                <div className="h-campo">
+                  <div className="h-etq">Panel de métricas {p.metrics_url && <a href={p.metrics_url} target="_blank" rel="noreferrer" className="enlace">abrir ↗</a>}</div>
+                  <input key={`mu-${p.id}-${p.metrics_url}`} className="h-area" defaultValue={p.metrics_url ?? ""} readOnly={ro} placeholder="Link (opcional)"
+                    onBlur={(e) => campo("metrics_url", e.target.value.trim())} />
+                </div>
+              </div>
+            )}
+
+            <div className="h-campo">
+              <div className="h-etq">Detalle</div>
+              <Crece key={`de-${p.id}-${p.description}`} className="h-area" defaultValue={p.description ?? ""} readOnly={ro}
+                placeholder="Para qué sirve, de dónde salió…" onBlur={(e) => campo("description", e.target.value.trim())} />
+            </div>
+
+            <div className="h-campo">
+              <div className="h-etq">Novedades</div>
+              {admin && (
+                <div className="h-novedad">
+                  <div className="h-tipos">
+                    {[["avance", "Avance"], ["empuje", "Empuje"], ["nota", "Nota"]].map(([k, l]) => (
+                      <button key={k} type="button" className={tipo === k ? "activo" : ""} onClick={() => setTipo(k)}>{l}</button>
                     ))}
-                  </ul>
-                )}
-              </section>
+                  </div>
+                  <div className="h-novedad-in">
+                    <Crece value={novedad} onChange={(e) => setNovedad(e.target.value)} placeholder={tipo === "empuje" ? "A quién perseguiste y qué te respondió…" : "Qué pasó…"}
+                      onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && novedad.trim()) { e.preventDefault(); actualizar({ log_type: tipo, log_body: novedad.trim() }); setNovedad(""); } }} />
+                    <button type="button" disabled={!novedad.trim()} onClick={() => { actualizar({ log_type: tipo, log_body: novedad.trim() }); setNovedad(""); }} aria-label="Cargar novedad">↵</button>
+                  </div>
+                </div>
+              )}
+              <ul className="hoja-log">
+                {logs.map((l) => (
+                  <li key={l.id}>
+                    <span className={`hoja-log-t ${TIPO_LOG[l.type]?.[1] ?? "gris"}`}>{TIPO_LOG[l.type]?.[0] ?? l.type}{l.type === "empuje" && l.contacted_name ? ` a ${l.contacted_name}` : ""}</span>
+                    <span className="hoja-log-b">{l.body}</span>
+                    <span className="hoja-log-c">{l.cuando}</span>
+                  </li>
+                ))}
+              </ul>
+              {d.logs.length > 4 && <button type="button" className="h-mas" onClick={() => setVerTodo(!verTodo)}>{verTodo ? "Ver menos" : `Ver las ${d.logs.length} novedades`}</button>}
             </div>
+          </div>
 
-            <div className="hoja-pie">
-              <Link href={`/proyectos/${p.id}`} className="boton">Abrir página completa</Link>
-              {admin && <Link href={`/proyectos/${p.id}?accion=editar`} className="boton">Editar</Link>}
+          <div className="h-pie">
+            {admin && p.status !== "archivado" && <button type="button" className="h-pie-btn" onClick={() => mini && onMover(mini, "archivado")}>Archivar</button>}
+            {admin && p.status === "archivado" && <button type="button" className="h-pie-btn" onClick={() => mini && onMover(mini, "cola")}>Devolver a la cola</button>}
+            <Link href={`/proyectos/${p.id}`} className="h-pie-btn" style={{ marginLeft: "auto" }}>Página completa ↗</Link>
+          </div>
+        </>
+      )}
+    </Hoja>
+  );
+}
+
+/** Alta de proyecto en panel lateral */
+export function PanelNuevo({ personas, areas, onClose, onCreado }: { personas: MiniPersona[]; areas: MiniArea[]; onClose: () => void; onCreado: (id: number) => void }) {
+  const [area, setArea] = useState<number | null>(null);
+  const [pasos, setPasos] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [pend, setPend] = useState(false);
+  const enviar = async (fd: FormData) => {
+    setPend(true);
+    if (area) fd.set("area_id", String(area));
+    for (const x of pasos) fd.append("paso", x);
+    const r = await crearRapidoAction(fd);
+    setPend(false);
+    if (!r.ok || !r.id) { setError(r.mensaje ?? "No se pudo crear."); return; }
+    onCreado(r.id);
+  };
+  return (
+    <Hoja onClose={onClose} etiqueta="Nuevo proyecto">
+      {(cerrar) => (
+        <form action={enviar} className="h-form" onKeyDown={(e) => { if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") e.preventDefault(); }}>
+          <div className="h-cab">
+            <Crece name="title" className="h-titulo" placeholder="Nombre del proyecto" autoFocus required
+              onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
+            <button type="button" className="hoja-x" onClick={cerrar} aria-label="Cerrar">×</button>
+            <div className="h-sub"><span>Entra en la cola. Solo el nombre es obligatorio.</span></div>
+          </div>
+          <div className="hoja-cuerpo h-cuerpo">
+            {error && <div className="aviso rojo" style={{ margin: 0 }}>{error}</div>}
+            <div className="h-campo">
+              <div className="h-etq">Área</div>
+              <div className="h-chips">
+                {areas.filter((a) => a.active).map((a) => (
+                  <button key={a.id} type="button" className={`h-chip${area === a.id ? " activo" : ""}`} onClick={() => setArea(area === a.id ? null : a.id)}>{a.name}</button>
+                ))}
+              </div>
             </div>
-          </>
-        )}
-      </aside>
-    </>,
-    document.body,
+            <div className="h-fila">
+              <div className="h-campo">
+                <div className="h-etq">Lo lleva</div>
+                <select name="owner_id" className="h-select" defaultValue="">
+                  <option value="">Nadie todavía</option>
+                  {personas.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+              <div className="h-campo">
+                <div className="h-etq">Entrega</div>
+                <Fecha name="due_date" />
+              </div>
+            </div>
+            <div className="h-campo">
+              <div className="h-etq">Resultado esperado</div>
+              <Crece name="expected_result" className="h-area" placeholder="Qué tiene que pasar para decir que salió bien" />
+            </div>
+            <div className="h-campo">
+              <div className="h-etq">Detalle</div>
+              <Crece name="description" className="h-area" placeholder="Para qué sirve, de dónde salió…" />
+            </div>
+            <div className="h-campo">
+              <div className="h-etq">Pasos</div>
+              <Pasos pasos={pasos.map((t, i) => ({ id: i, text: t, done: false }))} admin
+                onAgregar={(t) => setPasos([...pasos, t])} onMarcar={() => {}} onBorrar={(i) => setPasos(pasos.filter((_, k) => k !== i))} />
+            </div>
+          </div>
+          <div className="h-pie">
+            <button type="button" className="h-pie-btn" onClick={cerrar}>Cancelar</button>
+            <button className="boton primario" style={{ marginLeft: "auto" }} disabled={pend}>{pend ? "Creando…" : "Crear proyecto"}</button>
+          </div>
+        </form>
+      )}
+    </Hoja>
   );
 }

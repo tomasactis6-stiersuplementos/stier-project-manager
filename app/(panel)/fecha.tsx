@@ -27,8 +27,11 @@ export function leerFecha(txt: string, anioActual = new Date().getFullYear()): s
  * (a veces MM/DD), así que se escribe en un texto propio y el calendario queda como ayuda.
  * Envía la fecha en ISO con el mismo nombre de siempre.
  */
-export function Fecha({ name, defaultValue, required }: { name: string; defaultValue?: string | null; required?: boolean }) {
+export function Fecha({ name, defaultValue, required, onChange, disabled }: { name: string; defaultValue?: string | null; required?: boolean; onChange?: (iso: string) => void; disabled?: boolean }) {
   const [iso, setIso] = useState(defaultValue ?? "");
+  // Solo avisa cuando la fecha queda firme (al salir del campo o al elegirla en el calendario), no mientras se escribe
+  const firme = useRef(defaultValue ?? "");
+  const confirmar = (v: string) => { if (v !== firme.current) { firme.current = v; onChange?.(v); } };
   const [txt, setTxt] = useState(mostrar(defaultValue ?? ""));
   const texto = useRef<HTMLInputElement>(null);
   const nativo = useRef<HTMLInputElement>(null);
@@ -50,12 +53,12 @@ export function Fecha({ name, defaultValue, required }: { name: string; defaultV
   return (
     <span className="fecha">
       <input ref={texto} type="text" inputMode="numeric" placeholder="DD/MM/AA" maxLength={10} autoComplete="off"
-        value={txt} required={required} onChange={(e) => escribir(e.target.value, txt)} onBlur={() => iso && setTxt(mostrar(iso))} />
-      <button type="button" className="fecha-cal" onClick={abrir} aria-label="Elegir en el calendario" title="Elegir en el calendario">
+        value={txt} required={required} disabled={disabled} onChange={(e) => escribir(e.target.value, txt)} onBlur={() => { if (iso) setTxt(mostrar(iso)); if (iso || !txt) confirmar(iso); }} />
+      <button type="button" className="fecha-cal" onClick={abrir} disabled={disabled} aria-label="Elegir en el calendario" title="Elegir en el calendario">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg>
       </button>
       <input ref={nativo} type="date" className="fecha-nativo" tabIndex={-1} aria-hidden value={iso}
-        onChange={(e) => { setIso(e.target.value); setTxt(mostrar(e.target.value)); texto.current?.setCustomValidity(""); }} />
+        onChange={(e) => { setIso(e.target.value); setTxt(mostrar(e.target.value)); texto.current?.setCustomValidity(""); confirmar(e.target.value); }} />
       <input type="hidden" name={name} value={iso} />
     </span>
   );
