@@ -380,10 +380,10 @@ select { padding-right: 8px; }
 .quien { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .quien .boton { height: auto; min-height: 54px; flex-direction: column; align-items: flex-start; justify-content: center; padding: 8px 14px; white-space: normal; text-align: left; }
 .quien .boton small { color: var(--texto-4); font-weight: 400; font-size: 12.5px; }
-.estado.quien { cursor: default; }
-.estado.quien:hover { background: none; }
-.estado.quien i { background: var(--texto-4); box-shadow: 0 0 0 3px var(--hueco); }
-@media (max-width: 760px) { .estado.quien { display: none; } .tablero { grid-template-columns: repeat(5, 240px); } }
+.estado.yo { cursor: default; }
+.estado.yo:hover { background: none; }
+.estado.yo i { background: var(--texto-4); box-shadow: 0 0 0 3px var(--hueco); }
+@media (max-width: 760px) { .estado.yo { display: none; } .tablero { grid-template-columns: repeat(5, 240px); } }
 
 /* Ajustes de formularios y tablas */
 .tarjeta form .fila-campos { align-items: flex-start; }

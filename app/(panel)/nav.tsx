@@ -46,7 +46,7 @@ export function Nav({ estado, rol, insignias, quien }: {
       </nav>
       <div className="pie">
         <Link href="/proyectos?f=curso" className={`estado ${estado.c}`} title={estado.title ?? estado.t}><i /><span className="txt">{estado.t}</span></Link>
-        {quien && <span className="estado quien" title={`Entraste como ${quien}${rol === "viewer" ? " (solo lectura)" : ""}`}><i /><span className="txt">{quien}{rol === "viewer" ? " · lectura" : ""}</span></span>}
+        {quien && <span className="estado yo" title={`Entraste como ${quien}${rol === "viewer" ? " (solo lectura)" : ""}`}><i /><span className="txt">{quien}{rol === "viewer" ? " · lectura" : ""}</span></span>}
         <form action="/api/logout" method="post"><button className="salir" title="Salir">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" /></svg>
           <span className="txt">Salir</span>
