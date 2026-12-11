@@ -1,0 +1,77 @@
+-- Esquema del sistema de gestión de proyectos de STIER (Postgres). Idempotente: se aplica al iniciar.
+CREATE TABLE IF NOT EXISTS kv (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Responsables posibles. No todos usan el sistema.
+CREATE TABLE IF NOT EXISTS people (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  role_label TEXT,
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS ideas (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT,
+  submitted_by INT REFERENCES people(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  status TEXT NOT NULL DEFAULT 'nueva',             -- nueva | evaluada | en_cola | en_desarrollo | pausada | descartada
+  estimated_money_impact TEXT,                      -- alto | medio | bajo
+  decision_note TEXT,                               -- obligatoria si está descartada o pausada
+  triaged_at TIMESTAMPTZ,
+  project_id INT
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT,
+  owner_id INT REFERENCES people(id),               -- titular único, obligatorio para pasar a activo
+  status TEXT NOT NULL DEFAULT 'cola',              -- cola | activo | frenado | en_medicion | cerrado | pausado | descartado
+  phase TEXT,                                       -- solo activo o frenado: definiendo | ejecutando | probando
+  next_step TEXT,
+  next_step_due DATE,
+  definition_of_done TEXT,
+  money_impact TEXT NOT NULL DEFAULT 'medio',       -- alto | medio | bajo
+  blocker TEXT,
+  blocker_with INT REFERENCES people(id),
+  result_type TEXT,                                 -- plata | tiempo | calidad
+  metric TEXT,
+  baseline TEXT,
+  target TEXT,
+  actual_result TEXT,
+  review_date DATE,
+  result_outcome TEXT,                              -- cumplio | parcial | no_cumplio | sin_medicion
+  outcome_note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  started_at TIMESTAMPTZ,
+  delivered_at TIMESTAMPTZ,
+  closed_at TIMESTAMPTZ,
+  last_update_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  idea_id INT REFERENCES ideas(id)
+);
+CREATE INDEX IF NOT EXISTS projects_status_idx ON projects(status);
+
+-- Bitácora. Los empujes son la evidencia del seguimiento; los cambios de estado se guardan solos como "decision".
+CREATE TABLE IF NOT EXISTS project_logs (
+  id SERIAL PRIMARY KEY,
+  project_id INT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,                               -- avance | empuje | freno | decision | nota
+  body TEXT NOT NULL,
+  contacted_person_id INT REFERENCES people(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS project_logs_project_idx ON project_logs(project_id, created_at);
+
+CREATE TABLE IF NOT EXISTS idea_comments (
+  id SERIAL PRIMARY KEY,
+  idea_id INT NOT NULL REFERENCES ideas(id) ON DELETE CASCADE,
+  person_id INT REFERENCES people(id),
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
