@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PRESETS, GRAN_LABEL, type Periodo, type Gran } from "../../lib/periodos";
 
 /** Selector de período (estilo Tiendanube) + agrupación día / semana / mes. Funciona sin JavaScript. */
-export function SelectorPeriodo({ per, base, extra = {} }: { per: Periodo; base: string; extra?: Record<string, string> }) {
+export function SelectorPeriodo({ per, base, extra = {}, sinGran }: { per: Periodo; base: string; extra?: Record<string, string>; sinGran?: boolean }) {
   const qs = (o: Record<string, string | undefined>) => {
     const all: Record<string, string> = { ...extra };
     for (const [k, v] of Object.entries(o)) if (v) all[k] = v;
@@ -41,9 +41,9 @@ export function SelectorPeriodo({ per, base, extra = {} }: { per: Periodo; base:
           </form>
         </div>
       </details>
-      <div className="segmentos">
+      {!sinGran && <div className="segmentos">
         {(["dia", "semana", "mes"] as Gran[]).map((g) => <Link key={g} href={qs({ ...actual, g })} className={per.gran === g ? "activo" : ""} scroll={false}>{GRAN_LABEL[g]}</Link>)}
-      </div>
+      </div>}
     </div>
   );
 }

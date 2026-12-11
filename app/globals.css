@@ -429,3 +429,21 @@ details.opcional > summary::-webkit-details-marker { display: none; }
 .chip.area { background: transparent; border: 1px solid var(--linea-3); color: var(--texto-3); }
 .mini-area { color: var(--texto-4); font-size: 12px; font-weight: 500; text-transform: none; margin-bottom: 4px; }
 .filtro-area { height: 40px; min-width: 170px; }
+
+/* Tablero con columna automática "Sin movimiento" */
+.tablero.seis { grid-template-columns: repeat(5, minmax(190px, 1fr)) minmax(160px, .7fr); }
+.columna.auto { border-style: dashed; }
+.columna.auto.con-alerta { border-color: var(--ambar-borde); background: rgba(255, 185, 66, .03); }
+.columna.auto.con-alerta .columna-cab span:first-child { color: var(--ambar); }
+.columna-nota { color: var(--texto-3); font-size: 12.5px; line-height: 1.35; padding: 0 2px 2px; }
+.mini-paso { color: var(--texto-2); font-size: 13px; line-height: 1.35; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--linea); }
+.mini-paso b { color: var(--texto-3); font-weight: 500; }
+.quien-paso { color: var(--texto-3); font-weight: 400; }
+.paso-campos { display: flex; flex-direction: column; gap: 10px; }
+
+/* Movimientos agrupados por proyecto */
+.movimientos { display: flex; flex-direction: column; gap: 12px; }
+.mov-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; color: inherit; transition: background .15s; }
+.mov-cab:hover { background: var(--hueco); }
+.mov-cab h3 { font-size: 17px; font-weight: 600; }
+@media (max-width: 760px) { .tablero.seis { grid-template-columns: repeat(6, 230px); } }

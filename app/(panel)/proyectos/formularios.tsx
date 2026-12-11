@@ -27,9 +27,11 @@ export function FormProyecto({ p, personas, areas, error }: { p?: Proyecto; pers
             </Campo>
             <Campo etq="Impacto en plata"><select name="money_impact" defaultValue={p?.money_impact ?? "medio"}>{IMPACTOS.map((k) => <option key={k} value={k}>{IMPACTO_LABEL[k]}</option>)}</select></Campo>
           </div>
+          <Campo etq="Fecha del proyecto" ayuda="Cuándo tiene que estar terminado. Hace falta para pasarlo a en curso."><input type="date" name="due_date" defaultValue={p?.due_date ?? ""} /></Campo>
           <div className="fila-campos">
             <Campo etq="Próximo paso" ancho><input name="next_step" defaultValue={p?.next_step ?? ""} placeholder="Una acción concreta" /></Campo>
-            <Campo etq="Para cuándo"><input type="date" name="next_step_due" defaultValue={p?.next_step_due ?? ""} /></Campo>
+            <Campo etq="Lo hace"><SelectPersona name="next_step_owner" personas={personas} valor={p?.next_step_owner ?? p?.owner_id} vacio="El titular" /></Campo>
+            <Campo etq="Para cuándo" ayuda="Opcional."><input type="date" name="next_step_due" defaultValue={p?.next_step_due ?? ""} /></Campo>
           </div>
         </div>
       </Tarjeta>

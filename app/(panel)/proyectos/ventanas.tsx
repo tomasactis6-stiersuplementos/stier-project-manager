@@ -3,11 +3,12 @@
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { moverAction, actualizarAction } from "./actions";
+import { moverAction, actualizarAction, retomarAction } from "./actions";
 
 export type MiniProyecto = {
-  id: number; title: string; status: string; owner_id: number | null; next_step: string | null; next_step_due: string | null;
-  blocker: string | null; blocker_with: number | null; metric: string | null; review_date: string | null; actual_result: string | null;
+  id: number; title: string; status: string; owner_id: number | null; due_date: string | null;
+  next_step: string | null; next_step_due: string | null; next_step_owner: number | null;
+  metric: string | null; review_date: string | null; actual_result: string | null;
 };
 export type MiniPersona = { id: number; name: string; role_label: string | null; active: boolean };
 
@@ -15,7 +16,7 @@ const ESTADO: Record<string, string> = { cola: "En cola", en_curso: "En curso", 
 const TITULO: Record<string, string> = { cola: "Mandar a la cola", en_curso: "Pasar a en curso", en_medicion: "Pasar a medición", hecho: "Marcar hecho", archivado: "Archivar" };
 const AYUDA: Record<string, string> = {
   cola: "Vuelve a esperar turno.",
-  en_curso: "Arranca. Necesita un titular.",
+  en_curso: "Arranca. Necesita un titular y una fecha para el proyecto.",
   en_medicion: "Ya está hecho y queda en observación. Anotá qué vas a mirar, si lo sabés.",
   hecho: "Se termina. Si no se puede medir, dejá el resultado vacío: queda como entregado sin medir.",
   archivado: "Se pausa o se descarta. El motivo queda en el historial.",
@@ -81,11 +82,11 @@ export function VentanaMover({ p, to, personas, onClose, onDone }: { p: MiniProy
         </label>
         {to === "en_curso" && (
           <>
-            <label className="campo ancho">Titular<Personas name="owner_id" personas={personas} valor={p.owner_id} vacio="Elegí quién lo lleva" requerido /></label>
             <div className="fila-campos">
-              <label className="campo ancho">Próximo paso<input name="next_step" defaultValue={p.next_step ?? ""} placeholder="Una acción concreta" /></label>
-              <label className="campo">Para cuándo<input type="date" name="next_step_due" defaultValue={p.next_step_due ?? ""} /></label>
+              <label className="campo ancho">Titular del proyecto<Personas name="owner_id" personas={personas} valor={p.owner_id} vacio="Elegí quién lo lleva" requerido /></label>
+              <label className="campo">Fecha del proyecto<input type="date" name="due_date" defaultValue={p.due_date ?? ""} required /></label>
             </div>
+            <Paso p={p} personas={personas} />
           </>
         )}
         {to === "en_medicion" && (
@@ -130,15 +131,53 @@ export function BotonMover({ p, to, personas, primario }: { p: MiniProyecto; to:
   );
 }
 
-/** Formulario "Actualizar": qué pasó, próximo paso, fecha y la etiqueta de trabado */
+/** Próximo paso: qué, quién lo hace y para cuándo (la fecha es opcional) */
+function Paso({ p, personas }: { p: MiniProyecto; personas: MiniPersona[] }) {
+  return (
+    <div className="paso-campos">
+      <label className="campo ancho">Próximo paso<input name="next_step" defaultValue={p.next_step ?? ""} placeholder="Una acción concreta" /></label>
+      <div className="fila-campos">
+        <label className="campo ancho">Lo hace<Personas name="next_step_owner" personas={personas} valor={p.next_step_owner ?? p.owner_id} vacio="El titular" /></label>
+        <label className="campo">Para cuándo<input type="date" name="next_step_due" defaultValue={p.next_step_due ?? ""} /></label>
+      </div>
+    </div>
+  );
+}
+
+/** Pop-up para sacar un proyecto de "Sin movimiento": todo opcional, para que sea ágil */
+export function VentanaRetomar({ p, dias, onClose }: { p: MiniProyecto; dias: number; onClose: () => void }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [pend, start] = useTransition();
+  const enviar = (fd: FormData) => start(async () => {
+    const r = await retomarAction(fd);
+    if (!r.ok) { setError(r.mensaje); return; }
+    onClose();
+    router.refresh();
+  });
+  return (
+    <Ventana titulo="Retomar" sub={<><b style={{ color: "var(--texto-2)" }}>{p.title}</b> · {dias} días sin movimiento → En curso.</>} onClose={onClose}>
+      <form action={enviar} className="pila">
+        <input type="hidden" name="id" value={p.id} />
+        {error && <div className="aviso rojo" style={{ margin: 0 }}>{error}</div>}
+        <label className="campo ancho">Cómo se resolvió<textarea name="nota" rows={2} autoFocus placeholder="Opcional. Ej.: Valentín estaba con el bot, arranca el lunes" /></label>
+        <div className="acciones">
+          <button className="boton primario" disabled={pend}>{pend ? "Guardando…" : "Volver a en curso"}</button>
+          <button type="button" className="boton" onClick={onClose}>Cancelar</button>
+        </div>
+        <p className="sec" style={{ margin: 0 }}>Para que no vuelva a caer acá, poné una fecha al próximo paso desde Actualizar.</p>
+      </form>
+    </Ventana>
+  );
+}
+
+/** Formulario "Actualizar": qué pasó, próximo paso, quién lo hace y para cuándo */
 export function FormActualizar({ p, personas, onDone }: { p: MiniProyecto; personas: MiniPersona[]; onDone?: () => void }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
-  const [trabado, setTrabado] = useState(Boolean(p.blocker));
   const [tipo, setTipo] = useState("avance");
   const [pend, start] = useTransition();
-  const enCurso = p.status === "en_curso";
   const enviar = (fd: FormData) => start(async () => {
     const r = await actualizarAction(fd);
     if (!r.ok) { setError(r.mensaje); setOk(false); return; }
@@ -147,7 +186,7 @@ export function FormActualizar({ p, personas, onDone }: { p: MiniProyecto; perso
     onDone?.();
   });
   return (
-    <form action={enviar} className="pila actualizar" key={`${p.id}-${p.next_step}-${p.blocker}`}>
+    <form action={enviar} className="pila actualizar" key={`${p.id}-${p.next_step}-${p.next_step_owner}-${p.next_step_due}`}>
       <input type="hidden" name="id" value={p.id} />
       {error && <div className="aviso rojo" style={{ margin: 0 }}>{error}</div>}
       {ok && !onDone && <div className="aviso verde" style={{ margin: 0 }}>Guardado.</div>}
@@ -158,22 +197,7 @@ export function FormActualizar({ p, personas, onDone }: { p: MiniProyecto; perso
       </div>
       {tipo === "empuje" && <label className="campo ancho">A quién perseguiste<Personas name="contacted_person_id" personas={personas} vacio="Elegí" /></label>}
       <textarea name="log_body" rows={2} placeholder={tipo === "empuje" ? "Qué le pediste y qué te respondió" : "Qué pasó"} />
-      <div className="fila-campos">
-        <label className="campo ancho">Próximo paso<input name="next_step" defaultValue={p.next_step ?? ""} placeholder="Una acción concreta" /></label>
-        <label className="campo">Para cuándo<input type="date" name="next_step_due" defaultValue={p.next_step_due ?? ""} /></label>
-      </div>
-      {enCurso && (
-        <div className={`freno${trabado ? " activo" : ""}`}>
-          <input type="hidden" name="trabado_mostrado" value="1" />
-          <label className="check"><input type="checkbox" name="trabado" checked={trabado} onChange={(e) => setTrabado(e.target.checked)} />Está trabado</label>
-          {trabado && (
-            <>
-              <input name="blocker" defaultValue={p.blocker ?? ""} placeholder="Qué lo traba" required />
-              <Personas name="blocker_with" personas={personas} valor={p.blocker_with} vacio="Con quién está trabado" requerido />
-            </>
-          )}
-        </div>
-      )}
+      <Paso p={p} personas={personas} />
       <button className="boton primario" style={{ width: "100%" }} disabled={pend}>{pend ? "Guardando…" : "Guardar"}</button>
     </form>
   );

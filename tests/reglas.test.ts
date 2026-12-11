@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { __resetForTests, query, one } from "../lib/db";
 import { saveSettings } from "../lib/settings";
-import { crearProyecto, moverProyecto, actualizarProyecto, obtenerProyecto, logsDe, cargaWip, agregarLog, listarMovimientos } from "../lib/proyectos";
+import { crearProyecto, moverProyecto, actualizarProyecto, retomarProyecto, obtenerProyecto, logsDe, cargaWip, agregarLog, listarMovimientos } from "../lib/proyectos";
 import { crearIdea, convertirIdea, triarIdea, comentarIdea, listarIdeas, obtenerIdea } from "../lib/ideas";
 import { guardarPersona } from "../lib/personas";
 import { guardarArea, listarAreas } from "../lib/areas";
@@ -26,7 +26,7 @@ beforeEach(async () => {
 });
 
 async function nuevo(titulo: string, extra: Record<string, unknown> = {}) {
-  return crearProyecto("admin", { title: titulo, owner_id: tomas, baseline: "10", ...extra });
+  return crearProyecto("admin", { title: titulo, owner_id: tomas, baseline: "10", due_date: "2027-03-01", ...extra });
 }
 
 describe("límite de trabajo en curso", () => {
@@ -44,15 +44,26 @@ describe("límite de trabajo en curso", () => {
 });
 
 describe("movimientos de estado", () => {
-  it("pasar a en curso pide titular y registra el arranque", async () => {
+  it("pasar a en curso pide titular y fecha del proyecto, y registra el arranque", async () => {
     const p = await crearProyecto("admin", { title: "Sin titular" });
     const r = await moverProyecto("admin", p, "en_curso");
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.faltan).toEqual(["owner_id"]);
-    expect((await moverProyecto("admin", p, "en_curso", { owner_id: valen, nota: "Arranca con el bot" })).ok).toBe(true);
+    if (!r.ok) expect(r.faltan).toEqual(["owner_id", "due_date"]);
+    expect((await moverProyecto("admin", p, "en_curso", { owner_id: valen, due_date: "2027-02-01", nota: "Arranca con el bot" })).ok).toBe(true);
     const pr = (await obtenerProyecto(p))!;
     expect(pr.started_at).not.toBeNull();
     expect(pr.owner_id).toBe(valen);
+    expect(pr.due_date).toBe("2027-02-01");
+  });
+
+  it("el próximo paso tiene su propio responsable y el titular sigue siendo el mismo", async () => {
+    const p = await nuevo("Recontacto");
+    await moverProyecto("admin", p, "en_curso");
+    await actualizarProyecto("admin", p, { next_step: "Armar el flujo de n8n", next_step_owner: valen, log_type: "avance", log_body: "La app ya está armada" });
+    const pr = (await obtenerProyecto(p))!;
+    expect(pr.owner_id).toBe(tomas);
+    expect(pr.next_step_owner_name).toBe("Valentín");
+    expect((await logsDe(p)).some((l) => l.body.includes("a cargo de Valentín"))).toBe(true);
   });
 
   it("archivar pide motivo; lo demás se mueve libre y cada movimiento queda en el log con su motivo", async () => {
@@ -67,12 +78,12 @@ describe("movimientos de estado", () => {
     expect(decisiones).toContain("En cola → En curso: Prioridad de Seba");
     expect(decisiones).toContain("En curso → En cola");
     expect(decisiones).toContain("En cola → Archivado: Lo retomamos en marzo");
-    const movs = await listarMovimientos();
+    const movs = await listarMovimientos(haceDias(1), new Date(Date.now() + 60_000));
     expect(movs.filter((m) => m.project_id === p).length).toBeGreaterThanOrEqual(4);
   });
 
   it("medir es opcional: se puede marcar hecho sin métrica y queda como entregado sin medir", async () => {
-    const p = await crearProyecto("admin", { title: "Recontacto", owner_id: tomas });
+    const p = await crearProyecto("admin", { title: "Recontacto", owner_id: tomas, due_date: "2027-01-10" });
     await moverProyecto("admin", p, "en_curso");
     expect((await moverProyecto("admin", p, "hecho", { nota: "Ya se recontacta todos los días" })).ok).toBe(true);
     const pr = (await obtenerProyecto(p))!;
@@ -96,31 +107,32 @@ describe("movimientos de estado", () => {
     expect(pr.actual_result).toBe("45 por semana");
   });
 
-  it("trabado es una etiqueta de en curso: pide qué y con quién, y se loguea al trabar y destrabar", async () => {
+  it("sin movimiento es automático: en curso, quieto varios días y sin un paso programado", async () => {
     const p = await nuevo("P");
     await moverProyecto("admin", p, "en_curso");
-    const r = await actualizarProyecto("admin", p, { trabado: true, blocker: "Correo no responde" });
-    expect(r.ok).toBe(false);
-    await actualizarProyecto("admin", p, { trabado: true, blocker: "Correo no responde", blocker_with: seba, next_step: "Llamar a Correo", next_step_due: "2027-01-05", log_type: "empuje", log_body: "Le escribí a Seba", contacted_person_id: seba });
+    await query("UPDATE projects SET last_update_at = now() - interval '5 days' WHERE id=$1", [p]);
     let pr = (await obtenerProyecto(p))!;
-    expect(pr.status).toBe("en_curso");
-    expect(pr.trabado).toBe(true);
-    expect(pr.next_step_due).toBe("2027-01-05");
-    const logs = await logsDe(p);
-    expect(logs.some((l) => l.type === "freno" && l.body.includes("Se trabó con Seba"))).toBe(true);
-    expect(logs.some((l) => l.type === "empuje" && l.contacted_person_id === seba)).toBe(true);
-    await actualizarProyecto("admin", p, { trabado: false });
+    expect(pr.inactivo).toBe(true);
+    expect(pr.nivel).toBe("advertencia");
+    // Con un paso programado por delante no cuenta como inactivo
+    await query("UPDATE projects SET next_step_due = (now() + interval '3 days')::date, last_update_at = now() - interval '9 days' WHERE id=$1", [p]);
+    expect((await obtenerProyecto(p))!.inactivo).toBe(false);
+    // Un paso vencido sí vuelve a contar
+    await query("UPDATE projects SET next_step_due = (now() - interval '3 days')::date WHERE id=$1", [p]);
     pr = (await obtenerProyecto(p))!;
-    expect(pr.trabado).toBe(false);
-    expect((await logsDe(p))[0].body).toBe("Se destrabó");
+    expect(pr.inactivo).toBe(true);
+    expect(pr.nivel).toBe("critico");
+    // Retomarlo lo saca, con nota opcional
+    await retomarProyecto("admin", p, "Valentín arranca el lunes");
+    pr = (await obtenerProyecto(p))!;
+    expect(pr.inactivo).toBe(false);
+    expect((await logsDe(p))[0].body).toMatch(/^Sin movimiento → En curso.*Valentín arranca el lunes$/);
   });
 
-  it("al salir de en curso se quita la etiqueta de trabado", async () => {
-    const p = await nuevo("P");
+  it("fuera de fecha: en curso con la fecha del proyecto vencida", async () => {
+    const p = await nuevo("P", { due_date: "2020-01-01" });
     await moverProyecto("admin", p, "en_curso");
-    await actualizarProyecto("admin", p, { trabado: true, blocker: "x", blocker_with: seba });
-    await moverProyecto("admin", p, "cola");
-    expect((await obtenerProyecto(p))!.blocker).toBeNull();
+    expect((await obtenerProyecto(p))!.fuera_de_fecha).toBe(true);
   });
 });
 
@@ -149,6 +161,7 @@ describe("estancamiento y vencimientos", () => {
 
   it("faltantes es una regla pura", () => {
     expect(faltantes("archivado", { nota: " " })).toEqual(["nota"]);
+    expect(faltantes("en_curso", { owner_id: 1 })).toEqual(["due_date"]);
     expect(faltantes("hecho", {})).toEqual([]);
   });
 });
@@ -176,6 +189,7 @@ describe("ideas", () => {
     const id = await crearIdea("viewer", { title: "Recompra a 10 días", description: "Avisar antes de que se termine", submitted_by: seba });
     await comentarIdea("viewer", id, seba, "Arrancaría por creatina");
     const pid = await convertirIdea("admin", id, { owner_id: tomas });
+    await query("UPDATE projects SET due_date = '2027-02-01' WHERE id=$1", [pid]);
     const p = (await obtenerProyecto(pid))!;
     expect(p.status).toBe("cola");
     expect(p.idea_id).toBe(id);

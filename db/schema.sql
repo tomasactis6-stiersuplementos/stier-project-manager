@@ -95,3 +95,7 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS area_id INT REFERENCES areas(id);
 INSERT INTO areas(name)
   SELECT n FROM (VALUES ('Marketing'), ('Ventas minoristas'), ('Mayoristas'), ('Logística'), ('Web y sistemas'), ('Administración')) AS v(n)
   WHERE NOT EXISTS (SELECT 1 FROM areas);
+
+-- Fecha comprometida del proyecto y responsable del próximo paso (puede ser otra persona que el titular)
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS due_date DATE;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS next_step_owner INT REFERENCES people(id);

@@ -153,6 +153,15 @@ async function main() {
     }
     if (p.idea) await query("UPDATE ideas SET project_id=$1 WHERE id=$2", [r!.id, p.idea]);
   }
+  // Fecha de cada proyecto y responsable del próximo paso cuando no es el titular
+  const fechas: [string, number, string | null][] = [
+    ["Recontacto de carritos abandonados por bot", 20, "Valentín"], ["Recompra a 10 días del fin del suplemento", 35, "Fran"],
+    ["Logística de rótulos de Correo Argentino", -3, "Lucho"], ["Mejora de la web stiersuplementos.ar", 45, "Valentín"],
+    ["Sistema de comisiones con pozo común", 10, null], ["Stier Coins: programa de puntos", 60, null], ["Landing de Brownies Landerfit", 15, null],
+  ];
+  for (const [titulo, dias, quien] of fechas) {
+    await query("UPDATE projects SET due_date = $1, next_step_owner = $2 WHERE title = $3", [fecha(dias), quien ? id[quien] : null, titulo]);
+  }
   // Áreas de ejemplo para los proyectos (el esquema crea el repertorio inicial)
   const asignar: Record<string, string> = {
     "Recontacto de carritos abandonados por bot": "Ventas minoristas", "Recompra a 10 días del fin del suplemento": "Ventas minoristas",

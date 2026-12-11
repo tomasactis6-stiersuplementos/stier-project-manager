@@ -18,14 +18,14 @@ function presentes(fd: FormData, shape: Record<string, z.ZodTypeAny>) {
 export const esquemaProyecto = {
   title: texto, description: texto, owner_id: idOpcional, money_impact: opcional(IMPACTOS), definition_of_done: texto,
   next_step: texto, next_step_due: fecha, result_type: opcional(TIPOS_RESULTADO), metric: texto, baseline: texto, target: texto, review_date: fecha,
-  area_id: idOpcional,
+  area_id: idOpcional, due_date: fecha, next_step_owner: idOpcional,
 };
 export function leerProyecto(fd: FormData) {
   return z.object(esquemaProyecto).partial().parse(presentes(fd, esquemaProyecto));
 }
 
 const esquemaMover = {
-  nota: texto, owner_id: idOpcional, next_step: texto, next_step_due: fecha, metric: texto, review_date: fecha,
+  nota: texto, owner_id: idOpcional, due_date: fecha, next_step: texto, next_step_due: fecha, next_step_owner: idOpcional, metric: texto, review_date: fecha,
   actual_result: texto, result_outcome: opcional(RESULTADOS),
 };
 export function leerMovimiento(fd: FormData) {
@@ -37,14 +37,11 @@ export function leerMovimiento(fd: FormData) {
 }
 
 const esquemaActualizar = {
-  next_step: texto, next_step_due: fecha, blocker: texto, blocker_with: idOpcional,
+  next_step: texto, next_step_due: fecha, next_step_owner: idOpcional,
   log_type: opcional(TIPOS_LOG), log_body: texto, contacted_person_id: idOpcional,
 };
 export function leerActualizacion(fd: FormData) {
-  const datos = z.object(esquemaActualizar).partial().parse(presentes(fd, esquemaActualizar));
-  // La casilla "Trabado" solo viene si el formulario la mostró
-  const trabado = fd.has("trabado_mostrado") ? fd.get("trabado") === "on" : undefined;
-  return { id: id.parse(fd.get("id")), datos: { ...datos, trabado } };
+  return { id: id.parse(fd.get("id")), datos: z.object(esquemaActualizar).partial().parse(presentes(fd, esquemaActualizar)) };
 }
 
 export function leerIdea(fd: FormData) {

@@ -53,20 +53,34 @@ export function ideaAtrasada(idea: { status: string; created_at: Date | string }
 /** Solo "en curso" ocupa lugar en el límite (que es un aviso, no un bloqueo) */
 export const CUENTA_WIP: Estado[] = ["en_curso"];
 
-export type DatosMovimiento = { owner_id?: number | null; nota?: string | null };
+/**
+ * "Sin movimiento": un proyecto en curso que lleva varios días sin novedades y no tiene un paso
+ * programado por delante. Si el próximo paso tiene fecha de hoy en adelante, está en producción y no cuenta.
+ */
+export function sinMovimiento(
+  p: { status: string; last_update_at: Date | string; next_step_due: string | null },
+  s: Pick<Settings, "aging_warning_days" | "aging_critical_days" | "timezone">, now = new Date(),
+): { inactivo: boolean; nivel: Nivel; dias: number } {
+  const e = estancamiento(p.last_update_at, s, now);
+  const programado = Boolean(p.next_step_due && p.next_step_due >= hoyYmd(s.timezone, now));
+  const inactivo = p.status === "en_curso" && !programado && e.nivel !== "normal";
+  return { inactivo, nivel: inactivo ? e.nivel : "normal", dias: e.dias };
+}
+
+export type DatosMovimiento = { owner_id?: number | null; due_date?: string | null; nota?: string | null };
 
 export const CAMPO_LABEL: Record<string, string> = {
-  owner_id: "titular", nota: "motivo", blocker: "qué lo traba", blocker_with: "con quién está trabado",
+  owner_id: "titular", due_date: "fecha del proyecto", nota: "motivo",
 };
 
 const vacio = (v: unknown) => v === null || v === undefined || String(v).trim() === "";
 
 /**
- * Lo único que se exige al mover: un titular para arrancar y un motivo para archivar.
+ * Lo único que se exige al mover: titular y fecha del proyecto para pasarlo a en curso, y motivo para archivar.
  * Medir es opcional: un proyecto puede pasar a hecho sin métrica.
  */
 export function faltantes(to: Estado, d: DatosMovimiento): string[] {
-  const req: (keyof DatosMovimiento)[] = to === "en_curso" ? ["owner_id"] : to === "archivado" ? ["nota"] : [];
+  const req: (keyof DatosMovimiento)[] = to === "en_curso" ? ["owner_id", "due_date"] : to === "archivado" ? ["nota"] : [];
   return req.filter((k) => vacio(d[k]));
 }
 
@@ -77,9 +91,9 @@ export function ocupaLugar(from: Estado, to: Estado) {
 
 const PESO_IMPACTO: Record<Impacto, number> = { alto: 0, medio: 1, bajo: 2 };
 
-/** Orden por gravedad: críticos, vencidos, trabados, quietos, y después por impacto en plata y días sin tocar */
-export function ordenGravedad<T extends { nivel: Nivel; vencido: boolean; trabado: boolean; money_impact: string; dias_sin_tocar: number }>(a: T, b: T) {
-  const g = (x: T) => (x.nivel === "critico" ? 0 : x.vencido ? 1 : x.trabado ? 2 : x.nivel === "advertencia" ? 3 : 4);
+/** Orden por gravedad: sin movimiento hace mucho, pasos vencidos, fuera de fecha, sin movimiento, y después por impacto en plata y días sin tocar */
+export function ordenGravedad<T extends { nivel: Nivel; vencido: boolean; fuera_de_fecha: boolean; money_impact: string; dias_sin_tocar: number }>(a: T, b: T) {
+  const g = (x: T) => (x.nivel === "critico" ? 0 : x.vencido ? 1 : x.fuera_de_fecha ? 2 : x.nivel === "advertencia" ? 3 : 4);
   return g(a) - g(b) || (PESO_IMPACTO[a.money_impact as Impacto] ?? 1) - (PESO_IMPACTO[b.money_impact as Impacto] ?? 1) || b.dias_sin_tocar - a.dias_sin_tocar;
 }
 

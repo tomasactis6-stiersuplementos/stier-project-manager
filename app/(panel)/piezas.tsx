@@ -22,14 +22,19 @@ export function ChipResultado({ r }: { r: string | null }) {
   return <Chip t={t} c={c} />;
 }
 
-/** El estado "real" de un proyecto en curso: crítico, vencido, estancado, frenado o al día */
+/** El estado "real" de un proyecto en curso: sin movimiento, paso vencido, fuera de fecha o al día */
 export function Salud({ p }: { p: Proyecto }) {
-  if (p.trabado) return <Chip t={p.blocker_with_name ? `Trabado · ${p.blocker_with_name}` : "Trabado"} c="rojo" />;
-  if (p.nivel === "critico") return <Chip t={`Sin tocar ${p.dias_sin_tocar} días`} c="rojo" />;
-  if (p.vencido) return <Chip t="Vencido" c="rojo" />;
-  if (p.nivel === "advertencia") return <Chip t={`Quieto ${p.dias_sin_tocar} días`} c="ambar" />;
+  if (p.inactivo) return <Chip t={`Sin movimiento · ${p.dias_sin_tocar} días`} c={p.nivel === "critico" ? "rojo" : "ambar"} />;
+  if (p.vencido) return <Chip t="Paso vencido" c="rojo" />;
+  if (p.fuera_de_fecha) return <Chip t="Fuera de fecha" c="rojo" />;
   if (p.status === "en_curso") return <Chip t="Al día" c="verde" />;
   return <ChipEstado s={p.status} />;
+}
+
+/** Próximo paso con quién lo hace (si no es el titular) */
+export function Paso({ p }: { p: Pick<Proyecto, "next_step" | "next_step_owner" | "next_step_owner_name" | "owner_id"> }) {
+  if (!p.next_step) return <span className="tenue">Sin próximo paso</span>;
+  return <>{p.next_step}{p.next_step_owner_name && p.next_step_owner !== p.owner_id && <span className="quien-paso"> · {p.next_step_owner_name}</span>}</>;
 }
 
 export function Impacto({ v }: { v: string | null | undefined }) {

@@ -54,7 +54,7 @@ export default async function Detalle({ params, searchParams }: { params: Promis
           {p.title}
           <ChipEstado s={p.status} chico={false} />
           {p.area_name && <Chip t={p.area_name} c="area" chico={false} />}
-          {p.trabado && <Chip t="Trabado" c="rojo" chico={false} />}
+          {p.inactivo && <Chip t={`Sin movimiento · ${p.dias_sin_tocar} días`} c={p.nivel === "critico" ? "rojo" : "ambar"} chico={false} />}
         </h1>
         {admin && (
           <div className="acciones">
@@ -69,8 +69,8 @@ export default async function Detalle({ params, searchParams }: { params: Promis
 
       {sp.aviso && <div className="aviso ambar">{sp.aviso}</div>}
       {sp.error && <div className="aviso rojo">{sp.error}</div>}
-      {p.trabado && <div className="aviso rojo"><b>Trabado{p.blocker_with_name ? ` con ${p.blocker_with_name}` : ""}:</b> {p.blocker}. Última novedad {hace(p.dias_sin_tocar)}.</div>}
-      {curso && !p.trabado && p.nivel === "critico" && <div className="aviso rojo"><b>Sin tocar {p.dias_sin_tocar} días.</b> Registrá un avance o un empuje para que no se enfríe.</div>}
+      {p.inactivo && <div className={`aviso ${p.nivel === "critico" ? "rojo" : "ambar"}`}><b>{p.dias_sin_tocar} días sin movimiento.</b> Revisalo: registrá qué pasó en Actualizar o poné una fecha al próximo paso y vuelve a en curso.</div>}
+      {p.fuera_de_fecha && <div className="aviso rojo"><b>Se pasó la fecha del proyecto ({fechaCorta(p.due_date)}).</b> Si cambió el plazo, actualizala en Editar.</div>}
       {curso && p.vencido && <div className="aviso rojo"><b>El próximo paso venció el {fechaCorta(p.next_step_due)}.</b> Poné una fecha nueva o anotá por qué se demoró.</div>}
 
       <div className="dos-col">
@@ -111,7 +111,8 @@ export default async function Detalle({ params, searchParams }: { params: Promis
             <dl className="datos">
               <dt>Titular</dt><dd>{p.owner_name ?? <span style={{ color: "var(--ambar)" }}>Sin titular</span>}</dd>
               {curso && <><dt>Estado</dt><dd><Salud p={p} /></dd></>}
-              <dt>Próximo paso</dt><dd>{p.next_step ?? "—"}{p.next_step_due && <div className={`sec${p.vencido ? " vencida" : ""}`}>para el {fechaCorta(p.next_step_due)}</div>}</dd>
+              <dt>Fecha del proyecto</dt><dd className={p.fuera_de_fecha ? "vencida" : ""}>{p.due_date ? fechaCorta(p.due_date) : <span className="tenue">Sin fecha</span>}</dd>
+              <dt>Próximo paso</dt><dd>{p.next_step ?? "—"}{(p.next_step_owner_name || p.next_step_due) && <div className={`sec${p.vencido ? " vencida" : ""}`}>{[p.next_step_owner_name && `lo hace ${p.next_step_owner_name}`, p.next_step_due && `para el ${fechaCorta(p.next_step_due)}`].filter(Boolean).join(" · ")}</div>}</dd>
               <dt>Área</dt><dd>{p.area_name ?? <span className="tenue">Sin área</span>}</dd>
               <dt>Impacto</dt><dd><Impacto v={p.money_impact} /></dd>
               {p.idea_id && <><dt>Idea de origen</dt><dd><Link href={`/ideas/${p.idea_id}`} style={{ textDecoration: "underline", textUnderlineOffset: 2 }}>{p.idea_title}</Link></dd></>}
