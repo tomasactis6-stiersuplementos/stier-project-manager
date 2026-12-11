@@ -71,3 +71,19 @@ export async function retomarAction(fd: FormData): Promise<Resultado> {
     return { ok: false, motivo: "faltan", mensaje: mensajeError(e) };
   }
 }
+
+/** Datos para el panel lateral del tablero (se piden al abrir una tarjeta) */
+export async function detalleAction(id: number) {
+  const rol = await rolActual();
+  if (!rol) return null;
+  const { obtenerProyecto, logsDe } = await import("../../../lib/proyectos");
+  const { getSettings } = await import("../../../lib/settings");
+  const { fmtLocal } = await import("../../../lib/time");
+  const p = await obtenerProyecto(Number(id));
+  if (!p) return null;
+  const [s, logs] = await Promise.all([getSettings(), logsDe(p.id)]);
+  return {
+    p: { ...p, created_at: String(p.created_at), started_at: p.started_at ? String(p.started_at) : null, delivered_at: p.delivered_at ? String(p.delivered_at) : null, closed_at: p.closed_at ? String(p.closed_at) : null, last_update_at: String(p.last_update_at) },
+    logs: logs.map((l) => ({ id: l.id, type: l.type, body: l.body, contacted_name: l.contacted_name, cuando: fmtLocal(l.created_at, s.timezone) })),
+  };
+}

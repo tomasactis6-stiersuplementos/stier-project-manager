@@ -146,13 +146,14 @@ function Paso({ p, personas }: { p: MiniProyecto; personas: MiniPersona[] }) {
 }
 
 /** Pop-up para sacar un proyecto de "Sin movimiento": todo opcional, para que sea ágil */
-export function VentanaRetomar({ p, dias, onClose }: { p: MiniProyecto; dias: number; onClose: () => void }) {
+export function VentanaRetomar({ p, dias, onClose, onDone }: { p: MiniProyecto; dias: number; onClose: () => void; onDone?: (aviso?: string) => void }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pend, start] = useTransition();
   const enviar = (fd: FormData) => start(async () => {
     const r = await retomarAction(fd);
     if (!r.ok) { setError(r.mensaje); return; }
+    onDone?.();
     onClose();
     router.refresh();
   });

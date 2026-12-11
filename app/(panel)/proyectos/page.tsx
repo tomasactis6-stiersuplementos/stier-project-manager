@@ -58,7 +58,7 @@ function porProyecto(movs: Movimiento[]) {
   return [...grupos.values()];
 }
 
-export default async function Proyectos({ searchParams }: { searchParams: Promise<{ f?: string; q?: string; v?: string; m?: string; a?: string; p?: string; desde?: string; hasta?: string }> }) {
+export default async function Proyectos({ searchParams }: { searchParams: Promise<{ ver?: string; f?: string; q?: string; v?: string; m?: string; a?: string; p?: string; desde?: string; hasta?: string }> }) {
   const sp = await searchParams;
   const [s, todos, rol, personas, areas] = await Promise.all([getSettings(), listarProyectos(), rolActual(), listarPersonas(), listarAreas()]);
   const admin = puede(rol, "editar_proyecto");
@@ -177,7 +177,7 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
           )}
         </>
       ) : vista === "tablero" ? (
-        <Tablero hoy={hoyYmd(s.timezone)} admin={admin} limite={s.wip_limit} enCurso={enCurso} personas={mp} diasAviso={s.aging_warning_days}
+        <Tablero abrir={sp.ver && /^\d+$/.test(sp.ver) ? Number(sp.ver) : null} hoy={hoyYmd(s.timezone)} admin={admin} limite={s.wip_limit} enCurso={enCurso} personas={mp} diasAviso={s.aging_warning_days}
           proyectos={rows.map((p) => ({
             ...mini(p), owner: p.owner_name, pasoDe: p.next_step_owner && p.next_step_owner !== p.owner_id ? p.next_step_owner_name : null,
             impacto: p.money_impact, nivel: p.nivel, inactivo: p.inactivo, vencido: p.vencido, fueraDeFecha: p.fuera_de_fecha,
