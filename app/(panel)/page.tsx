@@ -9,7 +9,7 @@ import { LOG_LABEL } from "../../lib/etiquetas";
 import { Tarjeta, Kpis, Vacio, cambio, n, fechaCorta, fechaDia } from "./ui";
 import { Salud, FechaPaso, Celda, ChipEstado, Paso } from "./piezas";
 import { SelectorPeriodo } from "./selector";
-import { HechoSemana, LoQueViene } from "./semana";
+import { analizarSemana, TiraDias, Entregas, EnMovimiento, EnCurso, LoQueViene, plural } from "./semana";
 
 export const dynamic = "force-dynamic";
 
@@ -56,126 +56,101 @@ export default async function Resumen({ searchParams }: { searchParams: Promise<
   const lunesYmd = localParts(lunes, tz).ymd;
   const viernesYmd = localParts(new Date(lunes.getTime() + 4 * 86400_000 + 12 * 3600_000), tz).ymd;
   const hechos = await listarMovimientos(lunes, new Date(ahora.getTime() + 60_000), true, 300);
-  const porProy = new Map<number, { id: number; title: string; items: typeof hechos }>();
-  for (const m of hechos) {
-    if (!porProy.has(m.project_id)) porProy.set(m.project_id, { id: m.project_id, title: m.project_title, items: [] });
-    porProy.get(m.project_id)!.items.push(m);
-  }
-  const semanaHecha = [...porProy.values()];
-  const cuenta = (tipo: string) => hechos.filter((m) => m.type === tipo).length;
-  const entregadosSemana = ps.filter((p) => (p.status === "en_medicion" || p.status === "hecho") && p.delivered_at && new Date(p.delivered_at) >= lunes).length;
+  const sem = analizarSemana(hechos, ps, tz);
+  const hoyDow = new Date(hoy + "T12:00:00Z").getUTCDay();
+  const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  const [, lm, ld] = lunesYmd.split("-").map(Number), [, vm, vd] = viernesYmd.split("-").map(Number);
+  const rangoSemana = lm === vm ? `${ld} al ${vd} de ${MESES[vm - 1]}` : `${ld} de ${MESES[lm - 1]} al ${vd} de ${MESES[vm - 1]}`;
+  const nE = sem.entregados.length, nA = sem.movimiento.filter((l) => l.tipo === "arranco").length, nV = sem.movimiento.filter((l) => l.tipo === "avanzo").length;
+  const partes = [nE && `se ${nE === 1 ? "entregó" : "entregaron"} ${plural(nE, "proyecto", "proyectos")}`, nA && `${nA === 1 ? "arrancó" : "arrancaron"} ${nA}`, nV && `${nV === 1 ? "avanzó" : "avanzaron"} ${nV}`].filter(Boolean) as string[];
+  const titular = partes.length ? `Esta semana ${partes.length > 1 ? partes.slice(0, -1).join(", ") + " y " + partes.at(-1) : partes[0]}.` : "Todavía no hay movimientos esta semana.";
+  const mirar = [
+    ...quietos.map((p) => ({ id: p.id, t: p.title, d: `${p.dias_sin_tocar} días sin novedades`, c: p.nivel === "critico" ? "rojo" : "ambar" })),
+    ...vencidos.filter((p) => !p.inactivo).map((p) => ({ id: p.id, t: p.title, d: `paso vencido: ${p.next_step ?? ""}`, c: "rojo" })),
+    ...fueraDeFecha.filter((p) => !p.inactivo && !p.vencido).map((p) => ({ id: p.id, t: p.title, d: "se pasó la fecha de entrega", c: "rojo" })),
+  ];
+  const estadoGeneral = mirar.length ? `${plural(mirar.length, "cosa para mirar", "cosas para mirar")}` : "Todo al día";
 
   return (
-    <>
-      <div className="titulo">
-        <h1>Resumen</h1>
-        <SelectorPeriodo per={per} base="/" sinGran />
-      </div>
-      {(criticos.length > 0 || vencidos.length > 0 || fueraDeFecha.length > 0 || enCurso.length >= s.wip_limit) && (
-        <Link href="/proyectos?f=empujar" className="atencion">
-          <span className="atencion-i">!</span>
-          <span>{[
-            quietos.length && `${quietos.length} sin movimiento`,
-            vencidos.length && `${vencidos.length} ${vencidos.length === 1 ? "paso vencido" : "pasos vencidos"}`,
-            fueraDeFecha.length && `${fueraDeFecha.length} fuera de fecha`,
-            enCurso.length >= s.wip_limit && `límite de ${s.wip_limit} en curso alcanzado`,
-          ].filter(Boolean).join(" · ")}</span>
-          <span className="atencion-v">Ver para empujar hoy →</span>
-        </Link>
-      )}
-      <Kpis items={[
-        { etq: "En curso", val: <>{enCurso.length}<small>de {s.wip_limit}</small></>, extra: enMedicion.length ? `${enMedicion.length} en rodaje` : "hoy" },
-        { etq: "Entregados", val: n(entregados.length), delta: { v: cambio(entregados.length, entregadosPrev), vs: per.prevRango } },
-        { etq: "Sin movimiento", val: n(quietos.length), extra: quietos.length ? quietos.map((p) => p.title).slice(0, 2).join(", ") + (quietos.length > 2 ? "…" : "") : "hoy" },
-        { etq: "Ideas sin respuesta", val: n(nuevas.length), extra: atrasadas.length ? `${atrasadas.length} atrasada${atrasadas.length === 1 ? "" : "s"}` : undefined },
-      ]} />
+    <div className="resumen">
+      <header className="r-hero">
+        <div className="r-eyebrow">Semana del {rangoSemana}</div>
+        <h1 className="r-titular">{titular}</h1>
+        <div className="r-sub">
+          <span>{plural(enCurso.length, "proyecto en curso", "proyectos en curso")}{enMedicion.length ? ` · ${enMedicion.length} en rodaje` : ""}</span>
+          <Link href={mirar.length ? "/proyectos?f=empujar" : "/proyectos"} className={`r-estado ${mirar.length ? "ambar" : "verde"}`}><i />{estadoGeneral}</Link>
+        </div>
+      </header>
 
-      <div className="dos-col" style={{ marginTop: 16 }}>
-        <div className="pila">
-          <section className="tarjeta">
-            <div className="tarjeta-cab" style={{ paddingBottom: 14, display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-              <h2 className="h-sec">En curso <span style={{ fontSize: 15, fontWeight: 400, color: "var(--texto-2)" }}>ordenado por lo más urgente</span></h2>
-              <Link href="/proyectos" style={{ color: "var(--rojo-vivo)", fontSize: 14.5, fontWeight: 500 }}>Ver tablero</Link>
-            </div>
-            <div style={{ padding: "0 18px 18px" }}>
-              <div className="tabla-marco">
-                {enCurso.length === 0 ? (
-                  <Vacio icono="proyecto" titulo="No hay proyectos en curso">Cuando pases un proyecto a en curso, acá vas a ver quién lo lleva, cuál es el próximo paso y si se está quedando quieto.</Vacio>
-                ) : (
-                  <table>
-                    <thead><tr><th>Proyecto</th><th>Titular</th><th>Próximo paso</th><th>Fecha del<br />próximo paso</th><th>Entrega</th><th>Estado</th></tr></thead>
-                    <tbody>
-                      {enCurso.map((p) => {
-                        const h = `/proyectos/${p.id}`;
-                        return (
-                          <tr key={p.id} className="clic">
-                            <Celda href={h} className="envuelve"><b>{p.title}</b>{p.area_name && <div className="sec">{p.area_name}</div>}</Celda>
-                            <Celda href={h}>{p.owner_name ?? <span className="tenue">—</span>}</Celda>
-                            <Celda href={h} className="envuelve paso"><Paso p={p} /></Celda>
-                            <Celda href={h}><FechaPaso p={p} /></Celda>
-                            <Celda href={h} className={p.fuera_de_fecha ? "vencida" : ""}>{p.due_date ? fechaCorta(p.due_date) : <span className="tenue">—</span>}</Celda>
-                            <Celda href={h}><Salud p={p} /></Celda>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            </div>
+      <section className="r-pulso">
+        <div className="r-num"><b>{nE}</b><span>{nE === 1 ? "entregado" : "entregados"}</span><em>esta semana</em></div>
+        <div className="r-num"><b>{sem.pasos}</b><span>{sem.pasos === 1 ? "paso hecho" : "pasos hechos"}</span><em>esta semana</em></div>
+        <div className="r-num">
+          <b>{enCurso.length}<small>/{s.wip_limit}</small></b><span>en curso</span>
+          <div className="r-cupo">{Array.from({ length: s.wip_limit }, (_, k) => <i key={k} className={k < enCurso.length ? (quietos.length && k >= enCurso.length - quietos.length ? "ambar" : "lleno") : ""} />)}</div>
+        </div>
+        <Link href="/ideas" className="r-num"><b>{nuevas.length}</b><span>{nuevas.length === 1 ? "idea esperando" : "ideas esperando"}</span><em>{atrasadas.length ? `${atrasadas.length} hace más de ${s.idea_triage_days} días` : "respuesta"}</em></Link>
+        <div className="r-num r-tira"><TiraDias porDia={sem.porDia} hoyDow={hoyDow} /><em>actividad por día</em></div>
+      </section>
+
+      <div className="r-grid">
+        <div className="r-main">
+          {(sem.entregados.length > 0 || sem.movimiento.length > 0) && (
+            <section className="r-sec">
+              <div className="r-sec-cab"><h2>Lo que se hizo</h2><Link href="/proyectos?v=movimientos&m=todo&p=7d">Ver el detalle →</Link></div>
+              <Entregas items={sem.entregados} />
+              <EnMovimiento items={sem.movimiento} />
+              {sem.nuevos.length > 0 && <p className="r-nota">Se sumaron a la cola: {sem.nuevos.join(" · ")}</p>}
+            </section>
+          )}
+
+          <section className="r-sec">
+            <div className="r-sec-cab"><h2>En curso</h2><Link href="/proyectos">Ver tablero →</Link></div>
+            {enCurso.length === 0 ? <p className="r-vacio">No hay proyectos en curso.</p> : <EnCurso proyectos={enCurso} hoy={hoy} />}
           </section>
 
-          <HechoSemana movs={hechos} proyectos={ps} tz={tz} desde={lunesYmd} hasta={viernesYmd} />
-
-          <section className="tarjeta">
-            <div className="tarjeta-cab" style={{ paddingBottom: 14, display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-              <h2 className="h-sec">Entregados <span style={{ fontSize: 15, fontWeight: 400, color: "var(--texto-2)" }}>{per.titulo.toLowerCase()}</span></h2>
-              <Link href="/resultados" style={{ color: "var(--rojo-vivo)", fontSize: 14.5, fontWeight: 500 }}>Ver resultados</Link>
+          <section className="r-sec">
+            <div className="r-sec-cab">
+              <h2>Entregados <span>{per.titulo.toLowerCase()}</span></h2>
+              <SelectorPeriodo per={per} base="/" sinGran />
             </div>
-            <div style={{ padding: "0 18px 18px" }}>
-              <div className="tabla-marco">
-                {entregados.length === 0 ? (
-                  <Vacio icono="grafico" titulo="Nada entregado en este período">Cuando pases un proyecto a rodaje o a hecho, aparece acá con lo que se logró. Probá con un período más largo.</Vacio>
-                ) : (
-                  <table>
-                    <thead><tr><th>Proyecto</th><th>Titular</th><th>Entregado</th><th>Cómo anda</th><th /></tr></thead>
-                    <tbody>
-                      {entregados.map((p) => {
-                        const h = `/proyectos/${p.id}`;
-                        const cuando = ymd(p.delivered_at!);
-                        return (
-                          <tr key={p.id} className="clic">
-                            <Celda href={h} className="envuelve"><b>{p.title}</b>{p.area_name && <div className="sec">{p.area_name}</div>}</Celda>
-                            <Celda href={h}>{p.owner_name ?? <span className="tenue">—</span>}</Celda>
-                            <Celda href={h}>{fechaCorta(cuando)}{p.due_date && <div className={`sec${p.due_date < cuando ? " vencida" : ""}`}>{p.due_date >= cuando ? "a tiempo" : "fuera de fecha"}</div>}</Celda>
-                            <Celda href={h} className="envuelve paso">{p.actual_result ?? <span className="tenue">{p.status === "en_medicion" ? "En rodaje" : p.expected_result ? `Se esperaba: ${p.expected_result}` : "—"}</span>}</Celda>
-                            <td>{p.metrics_url ? <a href={p.metrics_url} target="_blank" rel="noreferrer" className="enlace">Panel ↗</a> : null}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                )}
+            {entregados.length === 0 ? <p className="r-vacio">Nada entregado en este período.</p> : (
+              <div className="ent-lista">
+                {entregados.map((p) => {
+                  const cuando = ymd(p.delivered_at!);
+                  const aTiempo = p.due_date ? p.due_date >= cuando : null;
+                  return (
+                    <Link key={p.id} href={`/proyectos?ver=${p.id}`} className="ent-fila">
+                      <div className="ent-c">
+                        <div className="ent-t">{p.title}</div>
+                        <div className="ent-n">{p.actual_result ?? (p.status === "en_medicion" ? "En rodaje" : p.expected_result ? `Se esperaba: ${p.expected_result}` : "")}</div>
+                      </div>
+                      <span className="ent-q">{p.owner_name}</span>
+                      <span className="ent-f">{fechaCorta(cuando).slice(0, 5)}</span>
+                      {aTiempo !== null && <span className={`ent-chip ${aTiempo ? "verde" : "rojo"}`}>{aTiempo ? "a tiempo" : "fuera de fecha"}</span>}
+                    </Link>
+                  );
+                })}
               </div>
-            </div>
+            )}
           </section>
-
         </div>
 
-        <div className="pila">
-          <LoQueViene eventos={semana} hoy={hoy} />
-
-          <Tarjeta titulo={<span style={{ fontSize: 20, fontWeight: 700 }}>Ideas</span>} linea
-            extra={<Link href="/ideas" style={{ color: "var(--rojo-vivo)", fontSize: 14.5, fontWeight: 500 }}>Ver todas</Link>}>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
-              {([["Nuevas", nuevas.length], ["En cola", ideas.filter((i) => i.status === "en_cola").length], ["Decididas", decididasSemana]] as const).map(([l, v]) => (
-                <div key={l}><div style={{ color: "var(--texto-3)", fontSize: 13.5 }}>{l}</div><div style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }}>{n(v)}</div></div>
+        <aside className="r-side">
+          {mirar.length > 0 && (
+            <section className="r-sec r-mirar">
+              <div className="r-sec-cab"><h2>Para mirar</h2><Link href="/proyectos?f=empujar">Empujar →</Link></div>
+              {mirar.slice(0, 5).map((m, k) => (
+                <Link key={k} href={`/proyectos?ver=${m.id}`} className="mirar-item"><i className={m.c} /><div><b>{m.t}</b><span>{m.d}</span></div></Link>
               ))}
-            </div>
-            <div className="sec" style={{ marginTop: 10 }}>"Decididas" cuenta las de los últimos 7 días.{atrasadas.length ? ` ${atrasadas.length} esperan respuesta hace más de ${s.idea_triage_days} días.` : ""}</div>
-          </Tarjeta>
-        </div>
+            </section>
+          )}
+          <section className="r-sec">
+            <div className="r-sec-cab"><h2>Lo que viene</h2><span className="r-sec-sub">7 días</span></div>
+            <LoQueViene eventos={semana} hoy={hoy} />
+          </section>
+        </aside>
       </div>
-    </>
+    </div>
   );
 }
