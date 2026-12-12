@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { detalleAction, guardarCampoAction, actualizarAction, pasoAction, crearRapidoAction } from "./actions";
 import type { MiniPersona, MiniProyecto } from "./ventanas";
 import { Fecha } from "../fecha";
+import { Elegir } from "../elegir";
 import { diasHasta, relativo } from "../ui";
 
 type Detalle = NonNullable<Awaited<ReturnType<typeof detalleAction>>>;
@@ -37,7 +38,7 @@ export function Hoja({ onClose, etiqueta, children }: { onClose: () => void; eti
 }
 
 /** Textarea que crece con el contenido */
-function Crece({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Crece({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const ajustar = () => {
     const el = ref.current;
@@ -48,7 +49,7 @@ function Crece({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAre
   return <textarea ref={ref} rows={1} className={className} onInput={ajustar} {...props} />;
 }
 
-function Pasos({ pasos, admin, onAgregar, onMarcar, onBorrar }: {
+export function Pasos({ pasos, admin, onAgregar, onMarcar, onBorrar }: {
   pasos: { id: number; text: string; done: boolean }[]; admin: boolean;
   onAgregar: (t: string) => void; onMarcar: (id: number, v: boolean) => void; onBorrar?: (id: number) => void;
 }) {
@@ -79,12 +80,10 @@ function Pasos({ pasos, admin, onAgregar, onMarcar, onBorrar }: {
   );
 }
 
-function SelectPersona({ valor, personas, vacio, disabled, onChange }: { valor: number | null; personas: MiniPersona[]; vacio: string; disabled?: boolean; onChange: (v: string) => void }) {
+export function SelectPersona({ valor, personas, vacio, disabled, onChange, name }: { valor: number | null; personas: MiniPersona[]; vacio: string; disabled?: boolean; onChange?: (v: string) => void; name?: string }) {
   return (
-    <select className="h-select" value={valor ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{vacio}</option>
-      {personas.filter((p) => p.active || p.id === valor).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-    </select>
+    <Elegir valor={valor ? String(valor) : ""} vacio={vacio} disabled={disabled} onChange={onChange} name={name}
+      opciones={personas.filter((p) => p.active || p.id === valor).map((p) => ({ v: String(p.id), t: p.name, sub: p.role_label ?? undefined }))} />
   );
 }
 
@@ -405,10 +404,7 @@ export function PanelNuevo({ personas, areas, onClose, onCreado }: { personas: M
             <div className="h-fila">
               <div className="h-campo">
                 <div className="h-etq">Lo lleva</div>
-                <select name="owner_id" className="h-select" defaultValue="">
-                  <option value="">Nadie todavía</option>
-                  {personas.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
+<SelectPersona valor={null} personas={personas} vacio="Nadie todavía" name="owner_id" />
               </div>
               <div className="h-campo">
                 <div className="h-etq">Entrega</div>

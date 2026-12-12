@@ -3,7 +3,7 @@ import { query, one } from "./db";
 import { getSettings } from "./settings";
 import { exigir, type Rol } from "./permisos";
 import { ideaAtrasada } from "./reglas";
-import { crearProyecto } from "./proyectos";
+import { crearProyecto, agregarPaso } from "./proyectos";
 import type { EstadoIdea } from "./etiquetas";
 
 export type Idea = {
@@ -65,16 +65,23 @@ export async function triarIdea(rol: Rol, id: number, d: { status: EstadoIdea; e
     [d.status, t(d.estimated_money_impact), t(d.decision_note), id]);
 }
 
-/** Crea el proyecto en cola, vincula idea y proyecto y pasa la idea a "en cola" */
-export async function convertirIdea(rol: Rol, id: number, extra: { owner_id?: number | null; money_impact?: string | null } = {}): Promise<number> {
+export type DatosAprobacion = {
+  title?: string | null; description?: string | null; owner_id?: number | null; money_impact?: string | null;
+  area_id?: number | null; due_date?: string | null; expected_result?: string | null; pasos?: string[];
+};
+
+/** Aprobar = crear el proyecto en la cola con los datos que se completan al aprobar, y vincularlo a la idea */
+export async function convertirIdea(rol: Rol, id: number, extra: DatosAprobacion = {}): Promise<number> {
   exigir(rol, "triar_idea");
   const i = await one<any>(`SELECT * FROM ideas WHERE id=$1`, [id]);
   if (!i) throw new Error("La idea no existe.");
   if (i.project_id) return i.project_id;
   const pid = await crearProyecto(rol, {
-    title: i.title, description: i.description, idea_id: id,
+    title: t(extra.title) ?? i.title, description: t(extra.description) ?? i.description, idea_id: id,
     owner_id: extra.owner_id ?? null, money_impact: extra.money_impact ?? i.estimated_money_impact ?? "medio",
+    area_id: extra.area_id ?? null, due_date: t(extra.due_date), expected_result: t(extra.expected_result),
   });
+  for (const x of extra.pasos ?? []) if (t(x)) await agregarPaso(rol, pid, x);
   await query(`UPDATE ideas SET status='en_cola', project_id=$1, triaged_at=coalesce(triaged_at, now()) WHERE id=$2`, [pid, id]);
   return pid;
 }
