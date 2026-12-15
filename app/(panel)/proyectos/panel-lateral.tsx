@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { detalleAction, guardarCampoAction, actualizarAction, pasoAction, crearRapidoAction } from "./actions";
+import { detalleAction, guardarCampoAction, actualizarAction, pasoAction, crearRapidoAction, esperarAction } from "./actions";
 import type { MiniPersona, MiniProyecto } from "./ventanas";
 import { Fecha } from "../fecha";
 import { Elegir } from "../elegir";
@@ -88,6 +88,29 @@ export function SelectPersona({ valor, personas, vacio, disabled, onChange, name
 }
 
 type PasoD = Detalle["pasos"][number];
+
+/** "Esperando a alguien": si la pelota está del otro lado, el proyecto no cae en "sin movimiento" */
+function Esperando({ quien, dias, admin, onCambiar }: { quien: string | null; dias: number | null; admin: boolean; onCambiar: (v: string | null) => void }) {
+  const [editando, setEditando] = useState(false);
+  const [txt, setTxt] = useState("");
+  if (quien) return (
+    <div className="espera on">
+      <span className="espera-i" aria-hidden>⏳</span>
+      <div className="espera-c"><b>Esperando a {quien}</b><span>{dias ? `hace ${dias} ${dias === 1 ? "día" : "días"}` : "desde hoy"} · no cuenta como sin movimiento</span></div>
+      {admin && <button type="button" className="h-pie-btn" onClick={() => onCambiar(null)}>Ya respondió</button>}
+    </div>
+  );
+  if (!admin) return null;
+  if (!editando) return <button type="button" className="espera-add" onClick={() => setEditando(true)}>+ Marcar que espera a alguien</button>;
+  return (
+    <label className="paso-nuevo espera-input">
+      <span aria-hidden>⏳</span>
+      <input autoFocus value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="¿A quién? (ej.: Seba, el proveedor) y Enter"
+        onBlur={() => { if (!txt.trim()) setEditando(false); }}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (txt.trim()) { onCambiar(txt.trim()); setTxt(""); setEditando(false); } } if (e.key === "Escape") { e.stopPropagation(); setEditando(false); } }} />
+    </label>
+  );
+}
 
 /** Pasos y paso actual en una sola lista: el actual es el primero sin tildar; al tildarlo, avanza solo */
 function Secuencia({ pasos, admin, personas, hoy, onAccion }: {
@@ -294,6 +317,10 @@ export function PanelLateral({ id, hoy, admin, personas, areas, version, onClose
             </div>
 
 
+            {p.status === "en_curso" && (
+              <Esperando quien={p.waiting_on} dias={p.dias_esperando} admin={admin} onCambiar={async (v) => listo(await esperarAction(p.id, v))} />
+            )}
+
             <div className="h-campo">
               <div className="h-etq">Pasos</div>
               <Secuencia pasos={d.pasos} admin={admin} personas={personas} hoy={hoy} onAccion={paso} />
@@ -358,7 +385,7 @@ export function PanelLateral({ id, hoy, admin, personas, areas, version, onClose
           <div className="h-pie">
             {admin && p.status !== "archivado" && <button type="button" className="h-pie-btn" onClick={() => mini && onMover(mini, "archivado")}>Archivar</button>}
             {admin && p.status === "archivado" && <button type="button" className="h-pie-btn" onClick={() => mini && onMover(mini, "cola")}>Devolver a la cola</button>}
-            <Link href={`/proyectos/${p.id}`} className="h-pie-btn" style={{ marginLeft: "auto" }}>Página completa ↗</Link>
+            <button type="button" className="h-pie-btn" style={{ marginLeft: "auto" }} onClick={() => navigator.clipboard?.writeText(`${location.origin}/proyectos?ver=${p.id}`).then(() => setGuardado(Date.now()))}>Copiar link</button>
           </div>
         </>
       )}

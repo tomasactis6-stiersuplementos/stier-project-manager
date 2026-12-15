@@ -22,8 +22,8 @@ export function Nav({ estado, rol, insignias, quien }: {
   const activa = (h: string) => (h === "/" ? path === "/" : path.startsWith(h));
   const tabs = [
     { href: "/", label: "Resumen", i: "resumen" },
-    { href: "/proyectos", label: "Proyectos", i: "proyectos", badge: insignias.proyectos, badgeT: "próximos pasos vencidos" },
-    { href: "/ideas", label: "Ideas", i: "ideas", badge: insignias.ideas, badgeT: "ideas sin triar" },
+    { href: "/proyectos", label: "Proyectos", i: "proyectos", badge: insignias.proyectos, badgeT: "para mirar: vencidos o sin movimiento" },
+    { href: "/ideas", label: "Ideas", i: "ideas", badge: insignias.ideas, badgeT: "ideas esperando respuesta" },
     { href: "/resultados", label: "Resultados", i: "resultados" },
     ...(rol === "admin" ? [{ href: "/configuracion", label: "Configuración", i: "config" }] : []),
   ];
@@ -40,7 +40,7 @@ export function Nav({ estado, rol, insignias, quien }: {
           <Link key={t.href} href={t.href} className={activa(t.href) ? "activa" : ""} title={t.label}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{I[t.i]}</svg>
             <span className="txt">{t.label}</span>
-            {"badge" in t && t.badge ? <span className="insignia" title={`${t.badge} ${t.badgeT}`}>{t.badge}</span> : null}
+            {"badge" in t && t.badge ? <span className={`insignia ${t.href === "/ideas" ? "neutra" : "ambar"}`} title={`${t.badge} ${t.badgeT}`}>{t.badge}</span> : null}
           </Link>
         ))}
       </nav>

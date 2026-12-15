@@ -14,7 +14,7 @@ import { Salud, FechaPaso, Celda, ChipEstado, Paso } from "../piezas";
 import { SelectorPeriodo } from "../selector";
 import { Tablero } from "./tablero";
 import { BotonNuevo } from "./boton-nuevo";
-import { BotonActualizar } from "./ventanas";
+import { PanelSuelto } from "./panel-suelto";
 import { FiltroArea } from "./filtro-area";
 import { mini, miniPersonas } from "./mini";
 
@@ -59,7 +59,7 @@ function porProyecto(movs: Movimiento[]) {
   return [...grupos.values()];
 }
 
-export default async function Proyectos({ searchParams }: { searchParams: Promise<{ ver?: string; f?: string; q?: string; v?: string; m?: string; a?: string; p?: string; desde?: string; hasta?: string }> }) {
+export default async function Proyectos({ searchParams }: { searchParams: Promise<{ nuevo?: string; ver?: string; f?: string; q?: string; v?: string; m?: string; a?: string; p?: string; desde?: string; hasta?: string }> }) {
   const sp = await searchParams;
   const [s, todos, rol, personas, areas] = await Promise.all([getSettings(), listarProyectos(), rolActual(), listarPersonas(), listarAreas()]);
   const admin = puede(rol, "editar_proyecto");
@@ -86,6 +86,7 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
   }
 
   const qs = (o: Record<string, string | undefined>) => {
+    // ver= solo se suma cuando se pide (abre el panel de un proyecto)
     const base: Record<string, string> = {};
     for (const k of ["f", "q", "v", "m", "a", "p", "desde", "hasta"] as const) if (sp[k]) base[k] = sp[k]!;
     for (const [a, b] of Object.entries(o)) { if (!b) delete base[a]; else base[a] = b; }
@@ -105,7 +106,7 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
           {sp.a && <input type="hidden" name="a" value={sp.a} />}
           <FiltroArea areas={areas.filter((x) => x.active || todos.some((p) => p.area_id === x.id))} />
           {vista !== "movimientos" && <label className="buscador"><Icono n="buscar" /><input name="q" defaultValue={sp.q} placeholder="Buscar por proyecto, persona o paso" /></label>}
-          {admin && <BotonNuevo personas={mp} areas={areas.map(({ id, name, active }) => ({ id, name, active }))} />}
+          {admin && <BotonNuevo inicial={sp.nuevo === "1"} personas={mp} areas={areas.map(({ id, name, active }) => ({ id, name, active }))} />}
         </form>
       </div>
 
@@ -128,7 +129,7 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      {filtro?.k === "empujar" && rows.length > 0 && <p className="sub" style={{ marginTop: 0 }}>Pasos vencidos o de hoy y todo lo que está sin movimiento, ordenado por impacto en plata. Registrá cada empuje con Actualizar: es la prueba del seguimiento.</p>}
+      {filtro?.k === "empujar" && rows.length > 0 && <p className="sub" style={{ marginTop: 0 }}>Pasos vencidos o de hoy y todo lo que está sin movimiento, ordenado por impacto en plata. Tocá uno para cargar el empuje o la novedad: queda como prueba del seguimiento.</p>}
 
       {vista === "movimientos" ? (
         <>
@@ -142,36 +143,29 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
           {grupos.length === 0 ? (
             <section className="tarjeta"><Vacio icono="proyecto" titulo="Sin movimientos en este período">Cuando muevas un proyecto de estado, acá queda quién, cuándo y por qué. Probá con un período más largo.</Vacio></section>
           ) : (
-            <div className="movimientos">
+            <div className="movs">
               {grupos.map((g) => (
-                <section key={g.id} className="tarjeta">
-                  <Link href={`/proyectos/${g.id}`} className="tarjeta-cab con-linea mov-cab">
+                <section key={g.id} className="r-sec movs-grupo">
+                  <Link href={qs({ ver: String(g.id) })} scroll={false} className="movs-cab">
                     <h3>{g.title}</h3>
-                    <span style={{ display: "inline-flex", gap: 10, alignItems: "center" }}>
-                      <span className="sec">{g.items.length} {g.items.length === 1 ? "movimiento" : "movimientos"}</span>
-                      <ChipEstado s={g.status as Proyecto["status"]} />
-                    </span>
+                    <span className="movs-n">{g.items.length} {g.items.length === 1 ? "movimiento" : "movimientos"}</span>
+                    <ChipEstado s={g.status as Proyecto["status"]} />
                   </Link>
-                  <div className="tarjeta-cuerpo">
-                    <ul className="tiempo">
-                      {g.items.map((m) => {
-                        const cambio = m.type === "decision";
-                        const i = m.body.indexOf(":");
-                        return (
-                          <li key={m.id}>
-                            <span className={`p chico ${PUNTO[m.type] ?? "gris"}`} />
-                            <div>
-                              <div className="t" style={{ fontWeight: 500 }}>
-                                {cambio ? (i > 0 ? m.body.slice(0, i) : m.body) : <>{lbl(LOG_LABEL, m.type)}{m.contacted_name && m.type === "empuje" ? ` a ${m.contacted_name}` : ""}</>}
-                                <span style={{ color: "var(--texto-4)", fontWeight: 400, marginLeft: 8 }}>{fmtLocal(m.created_at, s.timezone)}</span>
-                              </div>
-                              {(!cambio || i > 0) && <div className="d">{cambio ? m.body.slice(i + 1).trim() : m.body}</div>}
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
+                  <ul className="movs-lista">
+                    {g.items.map((m) => {
+                      const cambio = m.type === "decision";
+                      const i = m.body.indexOf(":");
+                      const titulo = cambio ? (i > 0 ? m.body.slice(0, i) : m.body) : `${lbl(LOG_LABEL, m.type)}${m.contacted_name && m.type === "empuje" ? ` a ${m.contacted_name}` : ""}`;
+                      const det = cambio ? (i > 0 ? m.body.slice(i + 1).trim() : null) : m.body;
+                      return (
+                        <li key={m.id}>
+                          <span className={`movs-tipo ${PUNTO[m.type] ?? "gris"}`}>{titulo}</span>
+                          <span className="movs-det">{det}</span>
+                          <span className="movs-cuando">{fmtLocal(m.created_at, s.timezone)}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </section>
               ))}
             </div>
@@ -182,37 +176,28 @@ export default async function Proyectos({ searchParams }: { searchParams: Promis
           proyectos={rows.map((p) => ({
             ...mini(p), owner: p.owner_name, pasoDe: p.next_step_owner && p.next_step_owner !== p.owner_id ? p.next_step_owner_name : null,
             impacto: p.money_impact, nivel: p.nivel, inactivo: p.inactivo, vencido: p.vencido, fueraDeFecha: p.fuera_de_fecha,
-            dias: p.dias_sin_tocar, resultado: p.result_outcome, area: p.area_name, areaId: p.area_id, metrics_url: p.metrics_url, pasosT: p.pasos_total, pasosH: p.pasos_hechos,
+            dias: p.dias_sin_tocar, resultado: p.result_outcome, area: p.area_name, areaId: p.area_id, metrics_url: p.metrics_url, pasosT: p.pasos_total, pasosH: p.pasos_hechos, esperando: p.waiting_on, diasEsperando: p.dias_esperando, colaPos: p.queue_position,
           }))} />
       ) : (
-        <section className="tarjeta" style={{ padding: 0 }}>
+        <section className="r-sec lista">
           {rows.length === 0 ? <Vacio icono={qtxt ? "buscar" : "proyecto"} titulo={qtxt ? "No encontramos nada" : vt}>{qtxt ? "Probá con otra búsqueda o sacá el filtro." : vd}</Vacio> : (
-            <div style={{ overflowX: "auto" }}>
-              <table>
-                <thead><tr><th>Proyecto</th><th>Área</th><th>Titular</th><th>Estado</th><th>Próximo paso</th><th>Fecha del<br />próximo paso</th><th>Entrega</th><th className="num">Última novedad</th>{admin && <th />}</tr></thead>
-                <tbody>
-                  {rows.map((p) => {
-                    const h = `/proyectos/${p.id}`;
-                    return (
-                      <tr key={p.id} className="clic">
-                        <Celda href={h} className="envuelve"><b>{p.title}</b></Celda>
-                        <Celda href={h}>{p.area_name ? <span className="chip chico area">{p.area_name}</span> : <span className="tenue">—</span>}</Celda>
-                        <Celda href={h}>{p.owner_name ?? <span className="tenue">Sin titular</span>}</Celda>
-                        <Celda href={h}>{curso(p) ? <Salud p={p} /> : <ChipEstado s={p.status} />}</Celda>
-                        <Celda href={h} className="envuelve paso">{curso(p) || p.status === "cola" ? <Paso p={p} /> : <span className="tenue">—</span>}</Celda>
-                        <Celda href={h}>{curso(p) ? <FechaPaso p={p} /> : <span className="tenue">—</span>}</Celda>
-                        <Celda href={h} className={p.fuera_de_fecha ? "vencida" : ""}>{p.due_date ? fechaCorta(p.due_date) : <span className="tenue">—</span>}</Celda>
-                        <Celda href={h} className={`num${p.nivel === "critico" ? " vencida" : " tenue"}`}>{hace(p.dias_sin_tocar)}</Celda>
-                        {admin && <td className="num">{p.status !== "archivado" && p.status !== "hecho" && <BotonActualizar p={mini(p)} personas={mp} />}</td>}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div className="l-fila l-cab"><span>Proyecto</span><span>Estado</span><span>Paso actual</span><span>Entrega</span><span>Titular</span><span>Novedad</span></div>
+              {rows.map((p) => (
+                <Link key={p.id} href={qs({ ver: String(p.id) })} scroll={false} className="l-fila">
+                  <span className="l-proy"><b>{p.title}</b>{p.area_name && <em>{p.area_name}</em>}</span>
+                  <span>{curso(p) ? <Salud p={p} /> : <ChipEstado s={p.status} />}</span>
+                  <span className="l-paso">{curso(p) || p.status === "cola" ? (p.next_step ? <>{p.next_step}{(p.next_step_owner_name || p.next_step_due) && <em>{[p.next_step_owner_name, p.next_step_due && fechaCorta(p.next_step_due).slice(0, 5)].filter(Boolean).join(" · ")}</em>}</> : <span className="tenue">Sin paso</span>) : <span className="tenue">—</span>}</span>
+                  <span className={p.fuera_de_fecha ? "rojo" : ""}>{p.due_date ? fechaCorta(p.due_date) : <span className="tenue">—</span>}</span>
+                  <span className="l-quien">{p.owner_name ? <><b className="elegir-av">{p.owner_name.charAt(0)}</b>{p.owner_name}</> : <span className="tenue">—</span>}</span>
+                  <span className={p.nivel === "critico" && p.inactivo ? "rojo" : "tenue"}>{hace(p.dias_sin_tocar)}</span>
+                </Link>
+              ))}
+            </>
           )}
         </section>
       )}
+      {vista !== "tablero" && <PanelSuelto abrir={sp.ver && /^\d+$/.test(sp.ver) ? Number(sp.ver) : null} hoy={hoyYmd(s.timezone)} admin={admin} personas={mp} areas={areas.map(({ id, name, active }) => ({ id, name, active }))} />}
     </>
   );
 }

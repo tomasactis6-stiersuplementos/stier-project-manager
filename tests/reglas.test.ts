@@ -293,3 +293,30 @@ describe("pasos y paso actual unificados", () => {
     expect((await obtenerProyecto(p))!.next_step).toBeNull();
   });
 });
+
+describe("sin movimiento cuenta solo progreso real", () => {
+  it("editar datos no saca a un proyecto de sin movimiento; cargar un avance sí", async () => {
+    const p = await nuevo("Quieto", { owner_id: tomas, due_date: "2099-01-01" });
+    await moverProyecto("admin", p, "en_curso");
+    await query("UPDATE projects SET last_update_at = now() - interval '6 days' WHERE id=$1", [p]);
+    await editarProyecto("admin", p, { title: "Quieto, renombrado", due_date: "2099-02-01" });
+    expect((await obtenerProyecto(p))!.inactivo).toBe(true);
+    await actualizarProyecto("admin", p, { log_type: "avance", log_body: "Se avanzó de verdad" });
+    expect((await obtenerProyecto(p))!.inactivo).toBe(false);
+  });
+  it("esperando a alguien no cae en sin movimiento, y se limpia al responder", async () => {
+    const { esperarProyecto } = await import("../lib/proyectos");
+    const p = await nuevo("Espera", { owner_id: tomas, due_date: "2099-01-01" });
+    await moverProyecto("admin", p, "en_curso");
+    await esperarProyecto("admin", p, "proveedor de etiquetas");
+    await query("UPDATE projects SET last_update_at = now() - interval '9 days', waiting_since = now() - interval '9 days' WHERE id=$1", [p]);
+    let pr = (await obtenerProyecto(p))!;
+    expect(pr.inactivo).toBe(false);
+    expect(pr.waiting_on).toBe("proveedor de etiquetas");
+    expect(pr.dias_esperando).toBe(9);
+    await esperarProyecto("admin", p, null);
+    pr = (await obtenerProyecto(p))!;
+    expect(pr.waiting_on).toBeNull();
+    expect((await logsDe(p))[0].body).toBe("Ya respondió proveedor de etiquetas (después de 9 días)");
+  });
+});

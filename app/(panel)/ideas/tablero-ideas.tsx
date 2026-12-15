@@ -8,6 +8,7 @@ import { detalleIdeaAction, moverIdeaAction, comentarIdeaAction, aprobarIdeaActi
 import { Hoja, Crece, Pasos, SelectPersona, type MiniArea } from "../proyectos/panel-lateral";
 import type { MiniPersona } from "../proyectos/ventanas";
 import { Fecha } from "../fecha";
+import { columnaIdea } from "../../../lib/etiquetas";
 
 export type IdeaCard = {
   id: number; title: string; description: string | null; status: string; submitted_name: string | null; dias: number;
@@ -21,13 +22,12 @@ const COLS: { k: string; t: string; d: string; estado: string }[] = [
   { k: "aprobada", t: "Aprobadas", d: "Ya son proyectos", estado: "en_cola" },
   { k: "archivada", t: "Archivadas", d: "Por ahora no", estado: "descartada" },
 ];
-export const columnaIdea = (s: string) => (s === "nueva" ? "idea" : s === "evaluada" ? "evaluacion" : s === "en_cola" || s === "en_desarrollo" ? "aprobada" : "archivada");
 const ESTADO_PROY: Record<string, string> = { cola: "En cola", en_curso: "En curso", en_medicion: "Rodaje", hecho: "Hecho", archivado: "Archivado" };
 const SUAVE = "cubic-bezier(.23, 1, .32, 1)";
 const hace = (d: number) => (d <= 0 ? "hoy" : d === 1 ? "ayer" : `hace ${d} días`);
 
-export function TableroIdeas({ ideas, personas, areas, admin, abrir, proponer }: {
-  ideas: IdeaCard[]; personas: MiniPersona[]; areas: MiniArea[]; admin: boolean; abrir?: number | null; proponer?: boolean;
+export function TableroIdeas({ ideas, personas, areas, admin, abrir, proponer, soloPaneles = false }: {
+  ideas: IdeaCard[]; personas: MiniPersona[]; areas: MiniArea[]; admin: boolean; abrir?: number | null; proponer?: boolean; soloPaneles?: boolean;
 }) {
   const router = useRouter();
   const [montado, setMontado] = useState(false);
@@ -120,7 +120,7 @@ export function TableroIdeas({ ideas, personas, areas, admin, abrir, proponer }:
   let orden = 0;
   return (
     <>
-      <div className="tablero cuatro" ref={tablero}>
+      {!soloPaneles && <div className="tablero cuatro" ref={tablero}>
         {COLS.map((c) => {
           const cards = ideas.filter((i) => colDe(i) === c.k);
           return (
@@ -150,7 +150,7 @@ export function TableroIdeas({ ideas, personas, areas, admin, abrir, proponer }:
                     <div className="t-pie">
                       <span className="t-quien"><b>{(i.submitted_name ?? "?").charAt(0)}</b>{i.submitted_name ?? "Sin nombre"}</span>
                       <span className="t-meta" style={{ opacity: 1 }}>
-                        {i.comentarios > 0 && <span title="Comentarios">💬 {i.comentarios}</span>}
+                        {i.comentarios > 0 && <span title="Comentarios" className="t-com"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>{i.comentarios}</span>}
                         <span className={i.atrasada ? "ambar" : ""} title={i.atrasada ? "Espera respuesta" : undefined}>{hace(i.dias)}</span>
                       </span>
                     </div>
@@ -160,7 +160,7 @@ export function TableroIdeas({ ideas, personas, areas, admin, abrir, proponer }:
             </section>
           );
         })}
-      </div>
+      </div>}
 
       {montado && panel && (
         <PanelIdea id={panel} admin={admin} onClose={() => setPanel(null)}
@@ -202,7 +202,7 @@ export function TableroIdeas({ ideas, personas, areas, admin, abrir, proponer }:
 /** Botón "Proponer idea" del encabezado: abre el panel lateral */
 export function BotonProponer() {
   const router = useRouter();
-  return <button type="button" className="boton primario" onClick={() => router.push("/ideas?nueva=1", { scroll: false })}>Proponer idea</button>;
+  return <button type="button" className="boton primario" onClick={() => { const u = new URL(location.href); u.searchParams.set("nueva", "1"); router.push(`${u.pathname}${u.search}`, { scroll: false }); }}>Proponer idea</button>;
 }
 
 type DetalleIdea = NonNullable<Awaited<ReturnType<typeof detalleIdeaAction>>>;
@@ -280,7 +280,6 @@ function PanelIdea({ id, admin, onClose, onMover, onAprobar }: { id: number; adm
           </div>
           <div className="h-pie">
             {admin && col !== "aprobada" && col !== "archivada" && <button type="button" className="h-pie-btn" onClick={() => onMover(card, "archivada")}>Archivar</button>}
-            <Link href={`/ideas/${i.id}`} className="h-pie-btn">Página completa ↗</Link>
             {admin && col !== "aprobada" && <button type="button" className="boton primario" style={{ marginLeft: "auto" }} onClick={() => onAprobar(card)}>Aprobar y pasar a proyectos</button>}
           </div>
         </>

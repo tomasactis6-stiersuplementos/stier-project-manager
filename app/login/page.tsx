@@ -4,9 +4,9 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   return (
     <main className="login">
-      <div className="tarjeta">
-        <div className="marca"><span className="punto"><MarcaIcono /></span>Proyectos</div>
-        <h1>Proyectos de STIER</h1>
+      <div className="login-caja">
+        <div className="marca"><span className="punto"><MarcaIcono /></span>STIER · Proyectos</div>
+        <h1>Hola de nuevo</h1>
         <p>Entrá con la contraseña que te pasaron.</p>
         {sp.error && <div className="aviso rojo" style={{ marginBottom: 14 }}>La contraseña no es correcta.</div>}
         <form action="/api/login" method="post" className="pila">

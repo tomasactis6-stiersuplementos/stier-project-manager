@@ -116,7 +116,8 @@ export function Barras({ datos, alto = 150, ancho = 760, color = "var(--serie-1)
   const iw = W - L - R, ih = alto - T - B;
   const bw = iw / Math.max(datos.length, 1);
   const cada = etiquetaCada ?? Math.max(1, Math.ceil(datos.length / 8));
-  const ticks = [0, 1, 2, 3].map((i) => (max * i) / 3);
+  // Con números chicos (conteos) las marcas van de a 1 para no repetir etiquetas redondeadas
+  const ticks = max <= 3 && Number.isInteger(max) ? Array.from({ length: max + 1 }, (_, i) => i) : [0, 1, 2, 3].map((i) => (max * i) / 3);
   return (
     <svg className="graf" viewBox={`0 0 ${W} ${alto}`} role="img">
       {ticks.map((t) => {

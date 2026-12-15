@@ -56,3 +56,18 @@ export function cookieAttrs(req: Request, maxAge: number) {
   const secure = url.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
   return `Path=/; HttpOnly; Max-Age=${maxAge}${secure ? "; SameSite=None; Secure; Partitioned" : "; SameSite=Lax"}`;
 }
+
+/** Link público de solo lectura del resumen semanal (para mandárselo a Seba sin que tenga que iniciar sesión) */
+export async function tokenResumen(): Promise<string> {
+  return (await hmac(secret(), "resumen-publico")).slice(0, 24);
+}
+export async function tokenResumenValido(t: string | undefined | null): Promise<boolean> {
+  return Boolean(t) && t === (await tokenResumen());
+}
+/** Clave para que solo Vercel Cron pueda disparar los envíos */
+export function cronAutorizado(req: Request): boolean {
+  const s = process.env.CRON_SECRET;
+  const auth = req.headers.get("authorization");
+  if (s) return auth === `Bearer ${s}`;
+  return (req.headers.get("user-agent") ?? "").startsWith("vercel-cron");
+}

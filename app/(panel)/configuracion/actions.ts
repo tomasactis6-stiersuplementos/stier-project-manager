@@ -46,3 +46,25 @@ export async function saveAreaAction(fd: FormData) {
   revalidatePath("/", "layout");
   redirect("/configuracion#areas");
 }
+
+export async function saveEnviosAction(fd: FormData) {
+  const rol = await rolActual();
+  exigir(rol, "configurar");
+  const { listaMails } = await import("../../../lib/correo");
+  const limpiar = (k: string) => listaMails(String(fd.get(k) ?? "")).join(", ");
+  await saveSettings({ resumen_para: limpiar("resumen_para"), avisos_para: limpiar("avisos_para") });
+  revalidatePath("/configuracion");
+  redirect("/configuracion?guardado=envios#envios");
+}
+
+/** Manda ahora el resumen o los avisos, para probar */
+export async function probarEnvioAction(tipo: "resumen" | "avisos"): Promise<{ ok: boolean; motivo?: string }> {
+  const rol = await rolActual();
+  exigir(rol, "configurar");
+  const { enviarResumen, enviarAvisos } = await import("../../../lib/envios");
+  const { headers } = await import("next/headers");
+  const h = await headers();
+  const origen = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+  try { return tipo === "resumen" ? await enviarResumen(origen) : await enviarAvisos(origen); }
+  catch (e) { return { ok: false, motivo: mensajeError(e) }; }
+}

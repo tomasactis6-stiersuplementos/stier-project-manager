@@ -15,6 +15,7 @@ export type Proyecto = {
   idea_id: number | null; idea_title: string | null; area_id: number | null; area_name: string | null;
   expected_result: string | null; metrics_url: string | null;
   pasos_total: number; pasos_hechos: number;
+  waiting_on: string | null; waiting_since: Date | null; dias_esperando: number | null; queue_position: number | null;
   // calculados
   /** En curso, varios días sin novedades y sin un paso programado por delante (automático) */
   inactivo: boolean; nivel: Nivel; dias_sin_tocar: number; dias_en_curso: number | null; vencido: boolean;
@@ -28,7 +29,7 @@ export type Movimiento = Log & { project_title: string; project_status: Estado }
 const SELECT = `SELECT p.id, p.title, p.description, p.owner_id, o.name AS owner_name, p.status, p.due_date::text AS due_date, p.next_step,
   p.next_step_due::text AS next_step_due, p.next_step_owner, so.name AS next_step_owner_name, p.definition_of_done, p.money_impact, p.blocker, p.blocker_with, b.name AS blocker_with_name,
   p.result_type, p.metric, p.baseline, p.target, p.actual_result, p.review_date::text AS review_date, p.result_outcome, p.outcome_note,
-  p.created_at, p.started_at, p.delivered_at, p.closed_at, p.last_update_at, p.idea_id, i.title AS idea_title, p.area_id, ar.name AS area_name, p.expected_result, p.metrics_url,
+  p.created_at, p.started_at, p.delivered_at, p.closed_at, p.last_update_at, p.idea_id, i.title AS idea_title, p.area_id, ar.name AS area_name, p.expected_result, p.metrics_url, p.waiting_on, p.waiting_since, p.queue_position,
   (SELECT count(*)::int FROM project_steps st WHERE st.project_id = p.id) AS pasos_total,
   (SELECT count(*)::int FROM project_steps st WHERE st.project_id = p.id AND st.done) AS pasos_hechos
   FROM projects p LEFT JOIN people o ON o.id = p.owner_id LEFT JOIN people b ON b.id = p.blocker_with LEFT JOIN ideas i ON i.id = p.idea_id LEFT JOIN areas ar ON ar.id = p.area_id LEFT JOIN people so ON so.id = p.next_step_owner`;
@@ -41,6 +42,7 @@ function enriquecer(r: any, s: Settings, now = new Date()): Proyecto {
     inactivo: m.inactivo,
     nivel: m.nivel,
     dias_sin_tocar: m.dias,
+    dias_esperando: r.waiting_on && r.waiting_since ? Math.max(0, diasEntre(r.waiting_since, now, s.timezone)) : null,
     dias_en_curso: r.started_at ? Math.max(0, diasEntre(r.started_at, r.delivered_at ?? now, s.timezone)) : null,
     vencido: enCurso && pasoVencido(r.next_step_due, s.timezone, now),
     fuera_de_fecha: enCurso && Boolean(r.due_date && r.due_date < hoyYmd(s.timezone, now)),
@@ -79,9 +81,10 @@ export async function cargaWip(): Promise<{ usados: number; limite: number }> {
   return { usados: r?.usados ?? 0, limite: s.wip_limit };
 }
 
-async function log(projectId: number, type: TipoLog, body: string, contacted: number | null = null) {
+/** Anota en el historial. `cuenta` = si es progreso real (resetea "sin movimiento"); las notas automáticas no cuentan. */
+async function log(projectId: number, type: TipoLog, body: string, contacted: number | null = null, cuenta = true) {
   await query(`INSERT INTO project_logs(project_id, type, body, contacted_person_id) VALUES ($1,$2,$3,$4)`, [projectId, type, body, contacted]);
-  await query(`UPDATE projects SET last_update_at = now() WHERE id = $1`, [projectId]);
+  if (cuenta) await query(`UPDATE projects SET last_update_at = now() WHERE id = $1`, [projectId]);
 }
 
 const t = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v).trim(); return s || null; };
@@ -122,7 +125,8 @@ export async function editarProyecto(rol: Rol, id: number, d: Edicion) {
   }
   if (!sets.length) return;
   vals.push(id);
-  await query(`UPDATE projects SET ${sets.join(", ")}, last_update_at = now() WHERE id = $${vals.length}`, vals);
+  // Editar datos (nombre, área, fechas…) no es progreso: no toca last_update_at
+  await query(`UPDATE projects SET ${sets.join(", ")} WHERE id = $${vals.length}`, vals);
   if ("next_step" in d || "next_step_owner" in d || "next_step_due" in d) {
     await fijarPasoActual(id, { text: d.next_step, owner_id: d.next_step_owner, due_date: d.next_step_due });
   }
@@ -147,10 +151,9 @@ export async function actualizarProyecto(rol: Rol, id: number, a: Actualizacion)
   if (a.next_step !== undefined || a.next_step_owner !== undefined || a.next_step_due !== undefined) {
     await fijarPasoActual(id, { text: a.next_step, owner_id: a.next_step_owner, due_date: a.next_step_due });
   }
-  await query(`UPDATE projects SET last_update_at = now() WHERE id = $1`, [id]);
   if (responsable && responsable !== p.next_step_owner && paso) {
     const quien = await one<{ name: string }>(`SELECT name FROM people WHERE id=$1`, [responsable]);
-    if (quien && responsable !== p.owner_id) await log(id, "nota", `Próximo paso a cargo de ${quien.name}: ${paso}`, responsable);
+    if (quien && responsable !== p.owner_id) await log(id, "nota", `Próximo paso a cargo de ${quien.name}: ${paso}`, responsable, false);
   }
   if (t(a.log_body)) await log(id, (a.log_type ?? "avance") as TipoLog, t(a.log_body)!, a.contacted_person_id ?? null);
   return { ok: true };
@@ -210,6 +213,8 @@ export async function moverProyecto(rol: Rol, id: number, to: Estado, d: DatosMo
        metric = coalesce($5, metric), review_date = coalesce($6::date, review_date),
        actual_result = coalesce($7, actual_result), result_outcome = $8, metrics_url = coalesce($12, metrics_url),
        blocker = CASE WHEN $1 = 'en_curso' THEN blocker ELSE NULL END,
+       waiting_on = CASE WHEN $1 = 'en_curso' THEN waiting_on ELSE NULL END,
+       waiting_since = CASE WHEN $1 = 'en_curso' THEN waiting_since ELSE NULL END,
        blocker_with = CASE WHEN $1 = 'en_curso' THEN blocker_with ELSE NULL END,
        started_at = CASE WHEN $1 = 'en_curso' THEN coalesce(started_at, now()) ELSE started_at END,
        delivered_at = CASE WHEN $1 IN ('en_medicion', 'hecho') THEN coalesce(delivered_at, now()) WHEN $1 IN ('cola', 'en_curso') THEN NULL ELSE delivered_at END,
@@ -327,4 +332,25 @@ export async function ordenarPasos(rol: Rol, projectId: number, ids: number[]) {
   exigir(rol, "editar_proyecto");
   for (let i = 0; i < ids.length; i++) await query(`UPDATE project_steps SET position = $1 WHERE id = $2 AND project_id = $3`, [i, ids[i], projectId]);
   await sincronizarPaso(projectId);
+}
+
+/** Marca que el proyecto espera a alguien (o lo destilda con null). Mientras espera, no cae en "sin movimiento". */
+export async function esperarProyecto(rol: Rol, id: number, quien: string | null) {
+  exigir(rol, "editar_proyecto");
+  const p = await obtenerProyecto(id);
+  if (!p) throw new Error("El proyecto no existe.");
+  const q = t(quien);
+  if (q) {
+    await query(`UPDATE projects SET waiting_on = $2, waiting_since = CASE WHEN waiting_on IS NULL THEN now() ELSE waiting_since END WHERE id = $1`, [id, q.slice(0, 80)]);
+    if (q !== p.waiting_on) await log(id, "nota", `Esperando a ${q}`);
+  } else if (p.waiting_on) {
+    await query(`UPDATE projects SET waiting_on = NULL, waiting_since = NULL WHERE id = $1`, [id]);
+    await log(id, "nota", `Ya respondió ${p.waiting_on}${p.dias_esperando ? ` (después de ${p.dias_esperando} días)` : ""}`);
+  }
+}
+
+/** Orden manual de la cola: ids en el orden nuevo */
+export async function ordenarCola(rol: Rol, ids: number[]) {
+  exigir(rol, "editar_proyecto");
+  for (let i = 0; i < ids.length; i++) await query(`UPDATE projects SET queue_position = $1 WHERE id = $2`, [i, ids[i]]);
 }

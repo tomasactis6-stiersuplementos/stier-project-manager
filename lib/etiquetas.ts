@@ -63,3 +63,6 @@ export const lbl = <T extends string>(m: Record<T, string | [string, string]>, k
   const v = (m as Record<string, string | [string, string]>)[k];
   return v === undefined ? k : Array.isArray(v) ? v[0] : v;
 };
+
+/** Columna del tablero de ideas: Idea / En evaluación / Aprobada (ya es proyecto) / Archivada */
+export const columnaIdea = (s: string) => (s === "nueva" ? "idea" : s === "evaluada" ? "evaluacion" : s === "en_cola" || s === "en_desarrollo" ? "aprobada" : "archivada");

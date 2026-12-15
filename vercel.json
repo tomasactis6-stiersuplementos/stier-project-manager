@@ -1,0 +1,6 @@
+{
+  "crons": [
+    { "path": "/api/cron/resumen", "schedule": "0 21 * * 5" },
+    { "path": "/api/cron/avisos", "schedule": "0 12 * * 1-5" }
+  ]
+}

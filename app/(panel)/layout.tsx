@@ -23,7 +23,7 @@ export default async function PanelLayout({ children }: { children: ReactNode })
   return (
     <div className="marco">
       <Nav estado={estado} rol={rol ?? "viewer"} quien={quien}
-        insignias={{ proyectos: enCurso.filter((p) => p.vencido).length, ideas: ideas.filter((i) => i.status === "nueva").length }} />
+        insignias={{ proyectos: enCurso.filter((p) => p.vencido || p.inactivo || p.fuera_de_fecha).length, ideas: ideas.filter((i) => i.status === "nueva").length }} />
       <main className="pagina">{children}</main>
       <Interacciones />
     </div>

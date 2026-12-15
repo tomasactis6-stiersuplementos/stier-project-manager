@@ -58,12 +58,13 @@ export const CUENTA_WIP: Estado[] = ["en_curso"];
  * programado por delante. Si el próximo paso tiene fecha de hoy en adelante, está en producción y no cuenta.
  */
 export function sinMovimiento(
-  p: { status: string; last_update_at: Date | string; next_step_due: string | null },
+  p: { status: string; last_update_at: Date | string; next_step_due: string | null; waiting_on?: string | null },
   s: Pick<Settings, "aging_warning_days" | "aging_critical_days" | "timezone">, now = new Date(),
 ): { inactivo: boolean; nivel: Nivel; dias: number } {
   const e = estancamiento(p.last_update_at, s, now);
   const programado = Boolean(p.next_step_due && p.next_step_due >= hoyYmd(s.timezone, now));
-  const inactivo = p.status === "en_curso" && !programado && e.nivel !== "normal";
+  // Si espera a alguien, la pelota no está de nuestro lado: no es "sin movimiento"
+  const inactivo = p.status === "en_curso" && !programado && !p.waiting_on && e.nivel !== "normal";
   return { inactivo, nivel: inactivo ? e.nivel : "normal", dias: e.dias };
 }
 

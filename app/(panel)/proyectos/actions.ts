@@ -11,26 +11,6 @@ const q = (o: Record<string, string | undefined>) => {
   return s ? `?${s}` : "";
 };
 
-export async function crearAction(fd: FormData) {
-  const rol = await rolActual();
-  exigir(rol, "editar_proyecto");
-  let id: number;
-  try { id = await crearProyecto(rol!, { ...leerProyecto(fd), title: String(fd.get("title") ?? "") }); }
-  catch (e) { redirect(`/proyectos/nuevo${q({ error: mensajeError(e) })}`); }
-  revalidatePath("/", "layout");
-  redirect(`/proyectos/${id}`);
-}
-
-export async function editarAction(fd: FormData) {
-  const rol = await rolActual();
-  exigir(rol, "editar_proyecto");
-  const id = leerId(fd.get("id"));
-  try { await editarProyecto(rol!, id, leerProyecto(fd)); }
-  catch (e) { redirect(`/proyectos/${id}${q({ accion: "editar", error: mensajeError(e) })}`); }
-  revalidatePath("/", "layout");
-  redirect(`/proyectos/${id}`);
-}
-
 /** Pop-up de movimiento (tablero y detalle): devuelve el resultado para mostrarlo en el mismo pop-up */
 export async function moverAction(fd: FormData): Promise<Resultado> {
   const rol = await rolActual();
@@ -150,4 +130,26 @@ export async function crearRapidoAction(fd: FormData): Promise<{ ok: boolean; id
     revalidatePath("/", "layout");
     return { ok: true, id };
   } catch (e) { return { ok: false, mensaje: mensajeError(e) }; }
+}
+
+/** "Esperando a alguien": quién (texto libre) o null para destildar */
+export async function esperarAction(id: number, quien: string | null): Promise<{ ok: boolean; mensaje?: string }> {
+  const rol = await rolActual();
+  exigir(rol, "editar_proyecto");
+  const { esperarProyecto } = await import("../../../lib/proyectos");
+  try { await esperarProyecto(rol!, Number(id), quien); }
+  catch (e) { return { ok: false, mensaje: mensajeError(e) }; }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Orden manual de la cola */
+export async function ordenarColaAction(ids: number[]): Promise<{ ok: boolean; mensaje?: string }> {
+  const rol = await rolActual();
+  exigir(rol, "editar_proyecto");
+  const { ordenarCola } = await import("../../../lib/proyectos");
+  try { await ordenarCola(rol!, ids.map(Number)); }
+  catch (e) { return { ok: false, mensaje: mensajeError(e) }; }
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

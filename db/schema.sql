@@ -127,3 +127,9 @@ ALTER TABLE project_steps ADD COLUMN IF NOT EXISTS due_date DATE;
 INSERT INTO project_steps(project_id, text, owner_id, due_date, position)
   SELECT p.id, p.next_step, p.next_step_owner, p.next_step_due, 0 FROM projects p
   WHERE p.next_step IS NOT NULL AND trim(p.next_step) <> '' AND NOT EXISTS (SELECT 1 FROM project_steps st WHERE st.project_id = p.id);
+
+-- "Esperando a alguien" (dic 2026): un proyecto en curso que espera a una persona o proveedor no cae en "sin movimiento".
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS waiting_on TEXT;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS waiting_since TIMESTAMPTZ;
+-- Orden manual de la cola: la de arriba es la próxima en arrancar.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS queue_position INT;

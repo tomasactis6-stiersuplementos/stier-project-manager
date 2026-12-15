@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { moverAction, actualizarAction, retomarAction, completarAction } from "./actions";
 import { Fecha } from "../fecha";
+import { Elegir } from "../elegir";
 
 export type MiniProyecto = {
   id: number; title: string; status: string; owner_id: number | null; due_date: string | null;
@@ -51,13 +52,8 @@ function Ventana({ titulo, sub, onClose, children }: { titulo: ReactNode; sub?: 
   );
 }
 
-function Personas({ name, personas, valor, vacio, requerido }: { name: string; personas: MiniPersona[]; valor?: number | null; vacio: string; requerido?: boolean }) {
-  return (
-    <select name={name} defaultValue={valor ?? ""} required={requerido}>
-      <option value="">{vacio}</option>
-      {personas.filter((p) => p.active || p.id === valor).map((p) => <option key={p.id} value={p.id}>{p.name}{p.role_label ? ` · ${p.role_label}` : ""}</option>)}
-    </select>
-  );
+function Personas({ name, personas, valor, vacio }: { name: string; personas: MiniPersona[]; valor?: number | null; vacio: string; requerido?: boolean }) {
+  return <Elegir name={name} valor={valor ? String(valor) : ""} vacio={vacio} opciones={personas.filter((x) => x.active || x.id === valor).map((x) => ({ v: String(x.id), t: x.name, sub: x.role_label ?? undefined }))} />;
 }
 
 /** Pop-up de movimiento: lo usan el tablero (al soltar) y los botones del detalle */
@@ -110,19 +106,6 @@ export function VentanaMover({ p, to, personas, onClose, onDone }: { p: MiniProy
 }
 
 /** Botón que abre el pop-up de movimiento (detalle del proyecto) */
-export function BotonMover({ p, to, personas, primario }: { p: MiniProyecto; to: string; personas: MiniPersona[]; primario?: boolean }) {
-  const [abierto, setAbierto] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
-  return (
-    <>
-      <button type="button" className={`boton${primario ? " primario" : ""}`} onClick={() => setAbierto(true)}>{TITULO[to]}</button>
-      {abierto && <VentanaMover p={p} to={to} personas={personas} onClose={() => setAbierto(false)} onDone={(a) => a && setAviso(a)} />}
-      {aviso && <div className="aviso ambar flotante" onClick={() => setAviso(null)}>{aviso}</div>}
-    </>
-  );
-}
-
-/** Próximo paso: qué, quién lo hace y para cuándo (la fecha es opcional) */
 function Paso({ p, personas }: { p: MiniProyecto; personas: MiniPersona[] }) {
   return (
     <div className="paso-campos">
@@ -136,81 +119,6 @@ function Paso({ p, personas }: { p: MiniProyecto; personas: MiniPersona[] }) {
 }
 
 /** Pop-up para sacar un proyecto de "Sin movimiento": todo opcional, para que sea ágil */
-export function VentanaRetomar({ p, dias, onClose, onDone }: { p: MiniProyecto; dias: number; onClose: () => void; onDone?: (aviso?: string) => void }) {
-  const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
-  const [pend, start] = useTransition();
-  const enviar = (fd: FormData) => start(async () => {
-    const r = await retomarAction(fd);
-    if (!r.ok) { setError(r.mensaje); return; }
-    onDone?.();
-    onClose();
-    router.refresh();
-  });
-  return (
-    <Ventana titulo="Retomar" sub={<><b style={{ color: "var(--texto-2)" }}>{p.title}</b> · {dias} días sin movimiento → En curso.</>} onClose={onClose}>
-      <form action={enviar} className="pila">
-        <input type="hidden" name="id" value={p.id} />
-        {error && <div className="aviso rojo" style={{ margin: 0 }}>{error}</div>}
-        <label className="campo ancho">Cómo se resolvió<textarea name="nota" rows={2} autoFocus placeholder="Opcional. Ej.: Valentín estaba con el bot, arranca el lunes" /></label>
-        <div className="acciones">
-          <button className="boton primario" disabled={pend}>{pend ? "Guardando…" : "Volver a en curso"}</button>
-          <button type="button" className="boton" onClick={onClose}>Cancelar</button>
-        </div>
-        <p className="sec" style={{ margin: 0 }}>Para que no vuelva a caer acá, poné una fecha al próximo paso desde Actualizar.</p>
-      </form>
-    </Ventana>
-  );
-}
-
-/** Formulario "Actualizar": qué pasó, próximo paso, quién lo hace y para cuándo */
-export function FormActualizar({ p, personas, onDone }: { p: MiniProyecto; personas: MiniPersona[]; onDone?: () => void }) {
-  const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState(false);
-  const [tipo, setTipo] = useState("avance");
-  const [pend, start] = useTransition();
-  const enviar = (fd: FormData) => start(async () => {
-    const r = await actualizarAction(fd);
-    if (!r.ok) { setError(r.mensaje); setOk(false); return; }
-    setError(null); setOk(true);
-    router.refresh();
-    onDone?.();
-  });
-  return (
-    <form action={enviar} className="pila actualizar" key={`${p.id}-${p.next_step}-${p.next_step_owner}-${p.next_step_due}`}>
-      <input type="hidden" name="id" value={p.id} />
-      {error && <div className="aviso rojo" style={{ margin: 0 }}>{error}</div>}
-      {ok && !onDone && <div className="aviso verde" style={{ margin: 0 }}>Guardado.</div>}
-      <div className="tipos">
-        {[["avance", "Avance"], ["empuje", "Empuje"], ["nota", "Nota"]].map(([k, l]) => (
-          <label key={k} className={tipo === k ? "activo" : ""}><input type="radio" name="log_type" value={k} checked={tipo === k} onChange={() => setTipo(k)} />{l}</label>
-        ))}
-      </div>
-      {tipo === "empuje" && <label className="campo ancho">A quién perseguiste<Personas name="contacted_person_id" personas={personas} vacio="Elegí" /></label>}
-      <textarea name="log_body" rows={2} placeholder={tipo === "empuje" ? "Qué le pediste y qué te respondió" : "Qué pasó"} />
-      <Paso p={p} personas={personas} />
-      <button className="boton primario" style={{ width: "100%" }} disabled={pend}>{pend ? "Guardando…" : "Guardar"}</button>
-    </form>
-  );
-}
-
-/** Botón "Actualizar" de cada fila de la lista: abre el formulario en un pop-up */
-export function BotonActualizar({ p, personas }: { p: MiniProyecto; personas: MiniPersona[] }) {
-  const [abierto, setAbierto] = useState(false);
-  return (
-    <>
-      <button type="button" className="boton chico" onClick={(e) => { e.preventDefault(); setAbierto(true); }}>Actualizar</button>
-      {abierto && (
-        <Ventana titulo="Actualizar" sub={p.title} onClose={() => setAbierto(false)}>
-          <FormActualizar p={p} personas={personas} onDone={() => setAbierto(false)} />
-        </Ventana>
-      )}
-    </>
-  );
-}
-
-/** Después de un movimiento rápido: nota opcional y, si se terminó, primera lectura y link al panel */
 export function VentanaCompletar({ id, title, to, onClose }: { id: number; title: string; to: string; onClose: () => void }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);

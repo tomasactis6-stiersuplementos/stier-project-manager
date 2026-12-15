@@ -2,14 +2,14 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { moverAction, retomarAction } from "./actions";
+import { moverAction, retomarAction, ordenarColaAction } from "./actions";
 import { VentanaMover, VentanaCompletar, type MiniProyecto, type MiniPersona } from "./ventanas";
 import { PanelLateral, type MiniArea } from "./panel-lateral";
 import { fechaCorta, diasHasta, relativo } from "../ui";
 
 export type Card = MiniProyecto & {
   owner: string | null; pasoDe: string | null; impacto: string; nivel: string; inactivo: boolean; vencido: boolean; fueraDeFecha: boolean;
-  dias: number; resultado: string | null; area: string | null; areaId: number | null; metrics_url: string | null; pasosT: number; pasosH: number;
+  dias: number; resultado: string | null; area: string | null; areaId: number | null; metrics_url: string | null; pasosT: number; pasosH: number; esperando: string | null; diasEsperando: number | null; colaPos: number | null;
 };
 
 /** "Sin movimiento" no es un estado: es una columna automática para los proyectos en curso que se quedaron quietos */
@@ -48,6 +48,9 @@ export function Tablero({ proyectos, personas, areas, admin, limite, enCurso, di
   // Mientras se confirma un movimiento, la tarjeta ya se ve en la columna de destino
   const [optimista, setOptimista] = useState<{ id: number; col: string } | null>(null);
   const confirmado = useRef(false);
+  // Orden de la cola (optimista mientras se guarda) e indicador de dónde cae la tarjeta
+  const [ordenCola, setOrdenCola] = useState<number[] | null>(null);
+  const [antesDe, setAntesDe] = useState<number | null>(null);
   const tomado = useRef<number | null>(null);
   const primera = useRef(true);
   const [montado, setMontado] = useState(false);
@@ -88,11 +91,11 @@ export function Tablero({ proyectos, personas, areas, admin, limite, enCurso, di
         { duration: lejos ? 420 : 300, easing: SUAVE },
       );
     }
-  }, [proyectos, optimista]);
+  }, [proyectos, optimista, ordenCola]);
 
   useEffect(() => { if (abrir) setPanel(abrir); }, [abrir]);
   // Cuando llegan los datos nuevos del servidor, se suelta el estado optimista
-  useEffect(() => { setOptimista(null); setVersion((v) => v + 1); }, [proyectos]);
+  useEffect(() => { setOptimista(null); setOrdenCola(null); setVersion((v) => v + 1); }, [proyectos]);
   useEffect(() => {
     if (!toast) return;
     const t = setInterval(() => { if (!pausa.current) { setToast(null); } }, toast.accion ? 6500 : 4000);
@@ -149,7 +152,14 @@ export function Tablero({ proyectos, personas, areas, admin, limite, enCurso, di
     <>
       <div className="tablero seis" ref={tablero}>
         {COLS.map((c) => {
-          const cards = proyectos.filter((p) => columnaDe(p) === c.k);
+          let cards = proyectos.filter((p) => columnaDe(p) === c.k);
+          if (c.k === "cola") {
+            // La cola tiene orden manual: la de arriba es la próxima en arrancar
+            const pos = (p: Card) => (ordenCola ? ordenCola.indexOf(p.id) : -1);
+            cards = [...cards].sort((a, b) => ordenCola
+              ? (pos(a) < 0 ? 1e9 : pos(a)) - (pos(b) < 0 ? 1e9 : pos(b))
+              : (a.colaPos ?? 1e9) - (b.colaPos ?? 1e9) || a.id - b.id);
+          }
           const lleno = c.k === "en_curso" && enCurso >= limite;
           const auto = c.k === "sin_movimiento";
           return (
@@ -176,14 +186,28 @@ export function Tablero({ proyectos, personas, areas, admin, limite, enCurso, di
                       ref={(el) => { if (el) nodos.current.set(p.id, el); else nodos.current.delete(p.id); }}
                       onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); setPanel(p.id); }}
                       onDragStart={admin ? (e) => { tomado.current = p.id; setArrastrando(p.id); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(p.id)); } : undefined}
-                      onDragEnd={() => { setArrastrando(null); setSobre(null); }}
+                      onDragEnd={() => { setArrastrando(null); setSobre(null); setAntesDe(null); }}
+                      onDragOver={admin && c.k === "cola" ? (e) => { const t = proyectos.find((x) => x.id === tomado.current); if (t && columnaDe(t) === "cola") { e.preventDefault(); if (antesDe !== p.id) setAntesDe(p.id); } } : undefined}
+                      onDrop={admin && c.k === "cola" ? (e) => {
+                        const id = tomado.current;
+                        const t = proyectos.find((x) => x.id === id);
+                        if (!t || columnaDe(t) !== "cola") return; // viene de otra columna: lo maneja la columna
+                        e.preventDefault(); e.stopPropagation();
+                        tomado.current = null; setSobre(null); setArrastrando(null); setAntesDe(null);
+                        const ids = cards.map((x) => x.id).filter((x) => x !== id);
+                        ids.splice(ids.indexOf(p.id), 0, id!);
+                        setOrdenCola(ids);
+                        ordenarColaAction(ids).then(() => router.refresh());
+                      } : undefined}
                       style={{ ["--area" as string]: colorArea(p.areaId), ["--i" as string]: orden++ }}
-                      className={`tarjeta t${primera.current ? " entra" : ""}${arrastrando === p.id ? " levantada" : ""}${p.nivel === "critico" && p.inactivo ? " critica" : ""}${panel === p.id ? " abierta" : ""}${optimista?.id === p.id ? " pendiente" : ""}`}>
+                      className={`tarjeta t${primera.current ? " entra" : ""}${arrastrando === p.id ? " levantada" : ""}${p.nivel === "critico" && p.inactivo ? " critica" : ""}${panel === p.id ? " abierta" : ""}${optimista?.id === p.id ? " pendiente" : ""}${antesDe === p.id && arrastrando !== p.id ? " antes" : ""}`}>
                       <div className="t-cab">
                         {p.area && <span className="t-area"><i />{p.area}</span>}
                         {admin && <span className="t-asa" aria-hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg></span>}
                       </div>
+                      {c.k === "cola" && cards[0]?.id === p.id && cards.length > 1 && <span className="t-proxima">Próximo en arrancar</span>}
                       <div className="t-titulo">{p.title}</div>
+                      {p.esperando && p.status === "en_curso" && <div className="t-espera">⏳ Esperando a {p.esperando}{p.diasEsperando ? ` · ${p.diasEsperando} d` : ""}</div>}
                       {p.status === "en_curso" && (
                         <div className="t-paso">
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14M13 6l6 6-6 6" /></svg>

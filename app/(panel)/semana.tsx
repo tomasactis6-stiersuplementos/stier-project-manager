@@ -1,6 +1,6 @@
 // Piezas del Resumen, pensado para leerse de un vistazo (por ejemplo, Seba entrando un viernes).
 import Link from "next/link";
-import type { Movimiento as Mov, Proyecto } from "../../lib/proyectos";
+import type { Proyecto } from "../../lib/proyectos";
 import { localParts } from "../../lib/time";
 import { fechaCorta, fechaDia, diasHasta, relativo } from "./ui";
 
@@ -9,65 +9,8 @@ const diaDe = (d: Date | string, tz: string) => DIAS[new Date(localParts(new Dat
 export const plural = (n: number, s: string, p: string) => `${n} ${n === 1 ? s : p}`;
 const inicial = (s: string | null | undefined) => (s ?? "?").charAt(0).toUpperCase();
 
-export type Logro = { id: number; title: string; quien: string | null; area: string | null; texto: string | null; dia: string; pasos: number; tipo: "entrego" | "arranco" | "retomo" | "avanzo" | "archivo" };
-
-/** Lee el texto de un cambio de estado: "En curso → Hecho: nota" */
-function leerCambio(body: string) {
-  const m = body.match(/^(.+?) → ([^:(]+?)(?:\s*\(.*?\))?(?::\s*(.*))?$/);
-  return m ? { desde: m[1].trim(), hasta: m[2].trim(), nota: m[3]?.trim() || null } : null;
-}
-
-/** Ordena lo que pasó en la semana: cada proyecto una sola vez, en lo más importante que le pasó */
-export function analizarSemana(movs: Mov[], proyectos: Proyecto[], tz: string) {
-  const proy = new Map(proyectos.map((p) => [p.id, p]));
-  const logros = new Map<number, Logro>();
-  const peso: Record<Logro["tipo"], number> = { entrego: 5, arranco: 4, retomo: 3, archivo: 2, avanzo: 1 };
-  const porDia = [0, 0, 0, 0, 0];
-  const nuevos: string[] = [];
-  let pasos = 0, novedades = 0;
-  const textoAvance = new Map<number, string>();
-
-  for (const m of movs) { // del más nuevo al más viejo
-    const dow = new Date(localParts(new Date(m.created_at), tz).ymd + "T12:00:00Z").getUTCDay();
-    const creado = m.type === "decision" && m.body.startsWith("Se creó");
-    if (dow >= 1 && dow <= 5 && !creado) porDia[dow - 1]++;
-    if (creado) { if (!nuevos.includes(m.project_title)) nuevos.push(m.project_title); continue; }
-    let tipo: Logro["tipo"] | null = null, texto: string | null = null;
-    const esPaso = m.body.startsWith("Paso hecho: ");
-    if (m.type === "decision") {
-      const c = leerCambio(m.body);
-      if (!c) continue;
-      texto = c.nota;
-      if (["Hecho", "En medición", "Rodaje"].includes(c.hasta)) tipo = "entrego";
-      else if (c.hasta === "En curso") tipo = c.desde === "Sin movimiento" ? "retomo" : "arranco";
-      else if (c.hasta === "Archivado") tipo = "archivo";
-    } else if (m.type === "avance" || m.type === "empuje") {
-      tipo = "avanzo";
-      if (esPaso) pasos++;
-      else { novedades++; if (m.type === "avance" && !textoAvance.has(m.project_id)) textoAvance.set(m.project_id, m.body); }
-    } else if (m.type === "nota") novedades++;
-    if (!tipo) continue;
-    const p = proy.get(m.project_id);
-    const prev = logros.get(m.project_id);
-    if (!prev) {
-      logros.set(m.project_id, { id: m.project_id, title: m.project_title, quien: p?.owner_name ?? null, area: p?.area_name ?? null, texto, dia: diaDe(m.created_at, tz), pasos: esPaso ? 1 : 0, tipo });
-    } else {
-      if (esPaso) prev.pasos++;
-      if (peso[tipo] > peso[prev.tipo]) { prev.tipo = tipo; prev.texto = texto ?? prev.texto; prev.dia = diaDe(m.created_at, tz); }
-    }
-  }
-  for (const l of logros.values()) {
-    if (!l.texto && l.tipo !== "entrego") l.texto = textoAvance.get(l.id) ?? null;
-    const p = proy.get(l.id);
-    if (!l.texto && (l.tipo === "arranco" || l.tipo === "retomo") && p?.next_step) l.texto = `Paso actual: ${p.next_step}`;
-  }
-  const lista = [...logros.values()];
-  return {
-    entregados: lista.filter((l) => l.tipo === "entrego"),
-    movimiento: lista.filter((l) => l.tipo !== "entrego").sort((a, b) => peso[b.tipo] - peso[a.tipo]),
-    porDia, pasos, novedades, nuevos,
-  };
-}
+import { analizarSemana, type Logro } from "../../lib/semana";
+export { analizarSemana, type Logro };
 
 const LETRAS = ["L", "M", "M", "J", "V"];
 export function TiraDias({ porDia, hoyDow }: { porDia: number[]; hoyDow: number }) {
